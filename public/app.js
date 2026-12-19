@@ -1,5 +1,5 @@
 const by_id = id => document.getElementById(id);
-const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "" };
+const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "", intensity: 100 };
 const lighting_key = "haali_roshni_lighting_v1";
 const lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();
 function remember_lighting(key, value) { lighting_values[key] = value; localStorage.setItem(lighting_key, JSON.stringify(lighting_values)); }
@@ -30,6 +30,27 @@ function show_login(show, message = "") {
 function set_status(online, message) {
 	by_id("status-dot").classList.toggle("online", online);
 	by_id("service-status").textContent = message || (online ? "Service online" : "Connection unavailable");
+}
+async function load_intensity() {
+	const settings = await api("/api/settings");
+	state.intensity = settings.intensity;
+	by_id("global-intensity").value = state.intensity;
+	update_intensity_label();
+}
+function update_intensity_label() {
+	const value = Number(by_id("global-intensity").value);
+	by_id("intensity-value").textContent = `${value}%`;
+	by_id("intensity-status").textContent = value === 100 ? "Full brightness" : value === 0 ? "RGB output off" : `Brightness limited to ${value}%`;
+}
+async function reapply_saved_lighting() {
+	for (const [key, color] of Object.entries(lighting_values)) {
+		const [device_id, target, index] = key.split(":");
+		const payload = { device_id: Number(device_id), color };
+		const path = target === "zone" ? "/api/openrgb/zone-color" : target === "led" ? "/api/openrgb/led-color" : "/api/openrgb/color";
+		if (target === "zone") payload.zone_id = Number(index);
+		if (target === "led") payload.led_id = Number(index);
+		try { await api(path, { method: "POST", body: JSON.stringify(payload) }); } catch (error) { console.warn(`Could not reapply ${key}: ${error.message}`); }
+	}
 }
 async function refresh_metrics() {
 	try {
@@ -233,8 +254,21 @@ by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
 	try {
 		await api("/api/metrics"); localStorage.setItem("haali_roshni_token", state.token);
-		show_login(false); set_status(true); await Promise.all([refresh_metrics(), refresh_devices(), load_rules()]);
+		show_login(false); set_status(true); await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
 	} catch (error) { show_login(true, error.message); }
+});
+by_id("global-intensity").addEventListener("input", update_intensity_label);
+by_id("global-intensity").addEventListener("change", async () => {
+	const slider = by_id("global-intensity");
+	slider.disabled = true;
+	try {
+		const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: Number(slider.value) }) });
+		state.intensity = result.intensity;
+		by_id("intensity-status").textContent = `Saved · ${result.intensity}%`;
+		await reapply_saved_lighting();
+	} catch (error) {
+		by_id("intensity-status").textContent = `Could not save: ${error.message}`;
+	} finally { slider.disabled = false; }
 });
 by_id("refresh-devices").addEventListener("click", refresh_devices);
 by_id("add-rule").addEventListener("click", async () => {
@@ -263,7 +297,7 @@ async function initialize() {
 		const auth = await api("/api/auth/status");
 		if (auth.required && !state.token) { show_login(true); set_status(false, "Authentication required"); return; }
 		await api("/api/metrics"); show_login(false); set_status(true);
-		await Promise.all([refresh_metrics(), refresh_devices(), load_rules()]);
+		await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
 		setInterval(refresh_metrics, 3000); setInterval(refresh_devices, 30000);
 	} catch (error) {
 		if (error.message.includes("Authentication")) show_login(true);
