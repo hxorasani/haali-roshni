@@ -19,7 +19,8 @@ export class RuleEngine {
 		this.rules = rules.map((rule, index) => {
 			const metric = METRICS.includes(rule.metric) ? rule.metric : null;
 			const operator = OPERATORS.includes(rule.operator) ? rule.operator : null;
-			const threshold = Number(rule.threshold);\n\t\t\tconst threshold_max = Number(rule.threshold_max);
+			const threshold = Number(rule.threshold);
+\t\t\tconst threshold_max = Number(rule.threshold_max);
 			const color = /^#?[0-9a-f]{6}$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
