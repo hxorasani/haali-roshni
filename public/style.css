@@ -141,3 +141,18 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .rule-presets strong { margin-right: auto; font-size: 11px; }
 .rule-presets button { padding: 7px 10px; }
 .rule-range-field { min-width: 0; }
+
+
+/* Clear separation between creating rules and saved rules */
+.rule-creator { margin-top: 18px; border: 1px solid var(--line); border-radius: 10px; background: #151a23; }
+.rule-creator summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.rule-creator summary::-webkit-details-marker { display: none; }
+.rule-creator summary > span:first-child { display: grid; gap: 4px; }
+.rule-creator summary strong, .saved-rules-heading strong { font-size: 12px; }
+.rule-creator summary small { color: var(--muted); font-size: 10px; }
+.creator-toggle { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid #59468a; border-radius: 8px; color: #d9caff; font-size: 17px; transition: transform .18s ease; }
+.rule-creator[open] .creator-toggle { transform: rotate(45deg); }
+.rule-creator .rule-builder { margin: 0; padding: 0 16px 16px; }
+.saved-rules-heading { display: grid; gap: 4px; margin-top: 22px; }
+.saved-rules-heading .muted { margin: 0; }
+.rule-presets { margin-top: 15px; }
