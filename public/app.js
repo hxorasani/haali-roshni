@@ -9,7 +9,7 @@ function create_id() {
 	const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
-const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "", intensity: 100 };
+const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "", intensity: 100, fallback_color: "#a78bfa" };
 const lighting_key = "haali_roshni_lighting_v1";
 const lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();
 function remember_lighting(key, value) { lighting_values[key] = value; localStorage.setItem(lighting_key, JSON.stringify(lighting_values)); }
@@ -44,6 +44,8 @@ function set_status(online, message) {
 async function load_intensity() {
 	const settings = await api("/api/settings");
 	state.intensity = settings.intensity;
+	state.fallback_color = settings.fallback_color || "#a78bfa";
+	by_id("fallback-color").value = state.fallback_color;
 	by_id("global-intensity").value = state.intensity;
 	update_intensity_label();
 }
@@ -282,6 +284,18 @@ by_id("global-intensity").addEventListener("change", async () => {
 	} catch (error) {
 		by_id("intensity-status").textContent = `Could not save: ${error.message}`;
 	} finally { slider.disabled = false; }
+});
+by_id("fallback-color").addEventListener("change", async () => {
+	const picker = by_id("fallback-color");
+	picker.disabled = true;
+	try {
+		const result = await api("/api/settings/fallback-color", { method: "PUT", body: JSON.stringify({ color: picker.value }) });
+		state.fallback_color = result.fallback_color;
+		by_id("fallback-color-status").textContent = `Saved · ${result.fallback_color.toUpperCase()}`;
+	} catch (error) {
+		picker.value = state.fallback_color;
+		by_id("fallback-color-status").textContent = `Could not save: ${error.message}`;
+	} finally { picker.disabled = false; }
 });
 by_id("refresh-devices").addEventListener("click", refresh_devices);
 by_id("add-rule").addEventListener("click", async () => {
