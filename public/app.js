@@ -1,5 +1,9 @@
 const by_id = id => document.getElementById(id);
-const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "" };\nconst lighting_key = "haali_roshni_lighting_v1";\nconst lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();\nfunction remember_lighting(key, value) { lighting_values[key] = value; localStorage.setItem(lighting_key, JSON.stringify(lighting_values)); }\nfunction lighting_value(key) { return lighting_values[key] || "#a78bfa"; }
+const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "" };
+const lighting_key = "haali_roshni_lighting_v1";
+const lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();
+function remember_lighting(key, value) { lighting_values[key] = value; localStorage.setItem(lighting_key, JSON.stringify(lighting_values)); }
+function lighting_value(key) { return lighting_values[key] || "#a78bfa"; }
 
 async function api(path, options = {}) {
 	const headers = { ...(options.headers || {}) };
@@ -65,7 +69,10 @@ async function apply_lighting(path, payload, button, success_label = "Applied") 
 async function refresh_devices() {
 	const container = by_id("devices");
 	try {
-		const result = await api("/api/openrgb/devices"); state.devices = result.devices || [];\n\t\tconst signature = JSON.stringify(state.devices.map(device => [device.id, device.name, device.leds.map(led => led.name), device.zones.map(zone => [zone.name, zone.leds_count])]));\n\t\tif (signature === state.device_signature && container.querySelector(".device-card")) return;\n\t\tstate.device_signature = signature;
+		const result = await api("/api/openrgb/devices"); state.devices = result.devices || [];
+		const signature = JSON.stringify(state.devices.map(device => [device.id, device.name, device.leds.map(led => led.name), device.zones.map(zone => [zone.name, zone.leds_count])]));
+		if (signature === state.device_signature && container.querySelector(".device-card")) return;
+		state.device_signature = signature;
 		if (!state.devices.length) {
 			container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB is not connected</h3><p>${escape_html(result.error || "No RGB devices were found.")} Start OpenRGB with its SDK server enabled on the desktop.</p></div><span class="tag pending">Offline</span></article>`;
 			return;
@@ -100,7 +107,8 @@ async function refresh_devices() {
 					</div>
 				</article>`;
 		}).join("");
-		container.querySelectorAll("input[type=\"color\"]").forEach(input => input.addEventListener("input", () => { const card = input.closest(".device-card"); const device_id = Number(card.querySelector(".apply-color").dataset.deviceId); const key = input.id ? `${device_id}:device` : input.dataset.zoneColor !== undefined ? `${device_id}:zone:${input.dataset.zoneColor}` : `${device_id}:led:${input.dataset.ledColor}`; remember_lighting(key, input.value); }));\n\t\tcontainer.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
+		container.querySelectorAll("input[type=\"color\"]").forEach(input => input.addEventListener("input", () => { const card = input.closest(".device-card"); const device_id = Number(card.querySelector(".apply-color").dataset.deviceId); const key = input.id ? `${device_id}:device` : input.dataset.zoneColor !== undefined ? `${device_id}:zone:${input.dataset.zoneColor}` : `${device_id}:led:${input.dataset.ledColor}`; remember_lighting(key, input.value); }));
+		container.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
 			device_id: Number(button.dataset.deviceId), color: by_id(`device-color-${button.dataset.deviceId}`).value
 		}, button)));
 		container.querySelectorAll(".apply-zone").forEach(button => button.addEventListener("click", () => {
