@@ -13,6 +13,7 @@ const openrgb = new OpenRgb({ host: config.openrgb_host, port: config.openrgb_po
 const automation_state_file = path.join(config.state_dir, "automation.json");
 const settings_file = path.join(config.state_dir, "settings.json");
 let global_intensity = 100;
+let fallback_color = "#a78bfa";
 let cached_metrics = null;
 let last_metrics_error = null;
 let metrics_refreshing = false;
@@ -104,10 +105,12 @@ try {
 try {
 	const saved_settings = JSON.parse(await readFile(settings_file, "utf8"));
 	if (Number.isFinite(saved_settings.intensity)) global_intensity = Math.max(0, Math.min(100, saved_settings.intensity));
+	if (/^#?[0-9a-f]{6}$/i.test(saved_settings.fallback_color || "")) fallback_color = `#${saved_settings.fallback_color.replace(/^#/, "")}`;
 } catch (error) {
 	if (error.code !== "ENOENT") console.warn(`Could not load saved settings: ${error.message}`);
 }
 openrgb.set_intensity(global_intensity);
+automation_engine.set_fallback_color(fallback_color);
 if (automation_enabled) automation_engine.start();
 
 const server = http.createServer(async (request, response) => {
@@ -126,7 +129,20 @@ const server = http.createServer(async (request, response) => {
 		if (pathname.startsWith("/api/")) {
 			if (!authorized(request)) { send_json(response, 401, { error: "Authentication required." }); return; }
 			if (request.method === "GET" && pathname === "/api/settings") {
-				send_json(response, 200, { intensity: global_intensity });
+				send_json(response, 200, { intensity: global_intensity, fallback_color });
+				return;
+			}
+			if (request.method === "PUT" && pathname === "/api/settings/fallback-color") {
+				const body = await read_json(request);
+				const color = String(body.color || "");
+				automation_engine.set_fallback_color(color);
+				fallback_color = automation_engine.fallback_color;
+				await mkdir(config.state_dir, { recursive: true });
+				const temporary_file = `${settings_file}.tmp-${process.pid}`;
+				await writeFile(temporary_file, JSON.stringify({ intensity: global_intensity, fallback_color }, null, 2), { mode: 0o600 });
+				await rename(temporary_file, settings_file);
+				if (automation_enabled) await automation_engine.tick();
+				send_json(response, 200, { saved: true, fallback_color });
 				return;
 			}
 			if (request.method === "PUT" && pathname === "/api/settings/intensity") {
@@ -138,7 +154,7 @@ const server = http.createServer(async (request, response) => {
 				automation_engine.last_applied = null;
 				await mkdir(config.state_dir, { recursive: true });
 				const temporary_file = `${settings_file}.tmp-${process.pid}`;
-				await writeFile(temporary_file, JSON.stringify({ intensity }, null, 2), { mode: 0o600 });
+				await writeFile(temporary_file, JSON.stringify({ intensity, fallback_color }, null, 2), { mode: 0o600 });
 				await rename(temporary_file, settings_file);
 				send_json(response, 200, { saved: true, intensity });
 				return;
@@ -188,7 +204,7 @@ const server = http.createServer(async (request, response) => {
 				const body = await read_json(request);
 				automation_enabled = Boolean(body.enabled);
 				if (automation_enabled) automation_engine.start();
-				else automation_engine.stop();
+				else await automation_engine.stop();
 				await save_automation_state();
 				send_json(response, 200, { enabled: automation_enabled });
 				return;
