@@ -6,7 +6,8 @@ A self-hosted hardware monitoring, RGB lighting control, and automation dashboar
 
 - Live CPU usage, load averages, memory use, temperatures from Linux hwmon, and NVIDIA GPU telemetry from `nvidia-smi`.
 - OpenRGB SDK discovery and basic per-device colour control.
-- Simple threshold-based lighting rules with priority ordering.
+- Persistent global RGB intensity control that scales whole-device, zone, per-LED, and automation colours.
+- Automation rules for CPU and memory usage, CPU/GPU temperatures, GPU utilization, and GPU memory usage, including range conditions and quick-start presets.
 - Browser dashboard for use from another device on the LAN.
 - systemd installation that starts at boot, runs without a graphical login, and automatically restarts after failures.
 
@@ -67,7 +68,7 @@ OpenRGB is optional. If it is stopped or unavailable, telemetry and the rest of 
 
 ## Automation
 
-Rules can match CPU usage, memory usage, first NVIDIA GPU temperature, or first NVIDIA GPU utilization. A matching rule applies its colour to the first OpenRGB controller. Higher priority wins. Automation is disabled by default and only runs after explicitly enabling it in the dashboard.
+Rules can match CPU usage, memory usage, detected CPU temperature sensors, first NVIDIA GPU temperature/utilization/memory use, and can use above/below/equal/between/outside conditions. Rules can target a whole device, zone, or individual LED. Higher priority wins. Quick-start presets are available. Automation is disabled by default and only runs after explicitly enabling it in the dashboard. The global intensity setting is persisted on the server and scales all RGB colours sent by Haali Roshni, including automation output.
 
 ## Security
 
