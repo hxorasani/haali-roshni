@@ -40,15 +40,21 @@
 					<p class="muted">Create rules such as “when GPU temperature reaches 75°C, turn a selected zone orange”. Changes save automatically. Higher priority rules win. Automation is off by default.</p>
 					<div class="rule-row rule-builder">
 						<label>Rule name<input id="rule-name" value="High temperature warning" maxlength="64"></label>
-						<label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage (%)</option><option value="memory.used_percent">Memory usage (%)</option><option value="gpu.temperature_celsius">GPU temperature (°C)</option><option value="gpu.utilization_percent">GPU usage (%)</option></select></label>
-						<label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option><option value="==">Exactly</option></select></label>
-						<label>Threshold<input id="rule-threshold" type="number" value="80" step="any"></label>
+						<label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage (%)</option><option value="memory.used_percent">Memory usage (%)</option><option value="cpu.temperature_celsius">CPU temperature (°C)</option><option value="gpu.temperature_celsius">GPU temperature (°C)</option><option value="gpu.utilization_percent">GPU usage (%)</option><option value="gpu.memory_used_percent">GPU memory (%)</option></select></label>
+						<label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option><option value="==">Exactly</option><option value="between">Between</option><option value="outside">Outside range</option></select></label>
+						<label>Threshold<input id="rule-threshold" type="number" value="80" step="any"></label><label id="rule-range-field" class="hidden">And<input id="rule-threshold-max" type="number" value="90" step="any"></label>
 						<label>Colour<input id="rule-color" type="color" value="#ff5733"></label>
 						<label>Target<select id="rule-target"><option value="device">Whole device</option><option value="zone">Specific zone</option><option value="led">Individual LED</option></select></label>
 						<label>Device<select id="rule-device"><option value="">First available</option></select></label>
 						<label id="rule-zone-field" class="hidden">Zone number<input id="rule-zone" type="number" min="1" value="1"></label>
 						<label id="rule-led-field" class="hidden">LED number<input id="rule-led" type="number" min="1" value="1"></label>
 						<button id="add-rule">Add rule</button>
+					</div>
+					<div class="rule-presets">
+						<strong>Quick-start rules</strong>
+						<button type="button" class="secondary rule-preset" data-preset="cpu">High CPU load</button>
+						<button type="button" class="secondary rule-preset" data-preset="gpu">GPU getting hot</button>
+						<button type="button" class="secondary rule-preset" data-preset="memory">Memory pressure</button>
 					</div>
 					<div id="rules-list" class="rules-list"><p class="muted">No rules configured.</p></div>
 					<button id="save-rules" class="secondary">Save all changes</button><span id="rules-message" class="muted" role="status">Changes are saved automatically.</span>
