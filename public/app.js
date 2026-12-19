@@ -50,6 +50,18 @@ async function refresh_metrics() {
 		else set_status(false, error.message);
 	}
 }
+async function apply_lighting(path, payload, button, success_label = "Applied") {
+	button.disabled = true;
+	const original_label = button.textContent;
+	try {
+		await api(path, { method: "POST", body: JSON.stringify(payload) });
+		button.textContent = success_label;
+		setTimeout(() => { button.textContent = original_label; button.disabled = false; }, 1100);
+	} catch (error) {
+		button.textContent = error.message;
+		setTimeout(() => { button.textContent = original_label; button.disabled = false; }, 2200);
+	}
+}
 async function refresh_devices() {
 	const container = by_id("devices");
 	try {
@@ -58,15 +70,54 @@ async function refresh_devices() {
 			container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB is not connected</h3><p>${escape_html(result.error || "No RGB devices were found.")} Start OpenRGB with its SDK server enabled on the desktop.</p></div><span class="tag pending">Offline</span></article>`;
 			return;
 		}
-		container.innerHTML = state.devices.map(device => `<article class="panel device-card"><div class="device-heading"><div><h3>${escape_html(device.display_name || device.name)}</h3><p>${escape_html(device.vendor)} · ${device.leds.length} LEDs · ${device.zones.length} zones</p></div><span class="tag online-tag">Connected</span></div><div class="device-controls"><input type="color" value="#a78bfa" id="device-color-${device.id}" aria-label="LED colour"><button data-device-id="${device.id}" class="apply-color">Apply colour</button></div><div class="zone-list">${device.zones.map(zone => `<span>${escape_html(zone.name)} · ${zone.leds_count} LEDs</span>`).join("")}</div></article>`).join("");
-		container.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", async () => {
-			button.disabled = true;
-			try {
-				const color = by_id(`device-color-${button.dataset.deviceId}`).value;
-				await api("/api/openrgb/color", { method: "POST", body: JSON.stringify({ device_id: Number(button.dataset.deviceId), color }) });
-				button.textContent = "Applied";
-				setTimeout(() => { button.textContent = "Apply colour"; button.disabled = false; }, 1400);
-			} catch (error) { button.disabled = false; button.textContent = error.message; }
+		container.innerHTML = state.devices.map(device => {
+			const zones = device.zones.map((zone, zone_id) => `
+				<div class="lighting-row zone-control ${zone.leds_count ? "" : "unavailable"}">
+					<div class="lighting-label"><strong>${escape_html(zone.name)}</strong><span>${zone.leds_count} LEDs</span></div>
+					<input type="color" value="#a78bfa" data-zone-color="${zone_id}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
+					<button data-zone-id="${zone_id}" class="apply-zone" ${zone.leds_count ? "" : "disabled"}>Apply zone</button>
+				</div>`).join("");
+			const leds = device.leds.map((led, led_id) => `
+				<div class="led-control">
+					<span class="led-number">LED ${led_id + 1}</span>
+					<input type="color" value="#a78bfa" data-led-color="${led_id}" aria-label="Colour for LED ${led_id + 1}">
+					<button class="apply-led secondary" data-led-id="${led_id}" aria-label="Apply colour to LED ${led_id + 1}">Apply</button>
+				</div>`).join("");
+			return `
+				<article class="panel device-card">
+					<div class="device-heading"><div><h3>${escape_html(device.display_name || device.name)}</h3><p>${escape_html(device.vendor)} · ${device.leds.length} LEDs · ${device.zones.length} zones</p></div><span class="tag online-tag">Connected</span></div>
+					<div class="lighting-section">
+						<div class="lighting-section-heading"><div><strong>Whole device</strong><span>Set every LED to the same colour</span></div></div>
+						<div class="lighting-row"><input type="color" value="#a78bfa" id="device-color-${device.id}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
+					</div>
+					<div class="lighting-section">
+						<div class="lighting-section-heading"><div><strong>Zones</strong><span>Change one lighting zone at a time</span></div></div>
+						<div class="lighting-controls">${zones}</div>
+					</div>
+					<div class="lighting-section">
+						<div class="lighting-section-heading"><div><strong>Individual LEDs</strong><span>Choose a colour for each LED separately</span></div></div>
+						<div class="led-grid">${leds}</div>
+					</div>
+				</article>`;
+		}).join("");
+		container.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
+			device_id: Number(button.dataset.deviceId), color: by_id(`device-color-${button.dataset.deviceId}`).value
+		}, button)));
+		container.querySelectorAll(".apply-zone").forEach(button => button.addEventListener("click", () => {
+			const card = button.closest(".device-card");
+			apply_lighting("/api/openrgb/zone-color", {
+				device_id: Number(state.devices.find(device => card.querySelector(".apply-color")?.dataset.deviceId == device.id)?.id),
+				zone_id: Number(button.dataset.zoneId),
+				color: card.querySelector(`[data-zone-color="${button.dataset.zoneId}"]`).value
+			}, button, "Zone updated");
+		}));
+		container.querySelectorAll(".apply-led").forEach(button => button.addEventListener("click", () => {
+			const card = button.closest(".device-card");
+			const device_id = Number(card.querySelector(".apply-color").dataset.deviceId);
+			apply_lighting("/api/openrgb/led-color", {
+				device_id, led_id: Number(button.dataset.ledId),
+				color: card.querySelector(`[data-led-color="${button.dataset.ledId}"]`).value
+			}, button);
 		}));
 	} catch (error) {
 		container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB unavailable</h3><p>${escape_html(error.message)}</p></div><span class="tag pending">Offline</span></article>`;
