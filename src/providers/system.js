@@ -66,7 +66,13 @@ async function read_nvidia() {
 }
 
 export async function collect_system_metrics() {
-	const [meminfo, cpu_usage_percent, temperatures, gpus] = await Promise.all([read_text("/proc/meminfo"), read_cpu_usage(), read_temperatures(), read_nvidia()]);
+	const [meminfo, cpu_usage_percent, hwmon_temperatures, gpus] = await Promise.all([read_text("/proc/meminfo"), read_cpu_usage(), read_temperatures(), read_nvidia()]);
+	const temperatures = [...hwmon_temperatures];
+	for (const gpu of gpus) {
+		if (!Number.isFinite(gpu.temperature_celsius)) continue;
+		const already_reported = temperatures.some(sensor => /nvidia|nv_gpu/i.test(sensor.source) && sensor.label.toLowerCase().includes(gpu.name.toLowerCase()));
+		if (!already_reported) temperatures.push({ source: "nvidia-smi", label: gpu.name, celsius: Number(gpu.temperature_celsius.toFixed(1)) });
+	}
 	return {
 		timestamp: new Date().toISOString(),
 		host: { hostname: os.hostname(), platform: os.platform(), architecture: os.arch(), uptime_seconds: Math.floor(os.uptime()), node_version: process.version },
@@ -74,6 +80,6 @@ export async function collect_system_metrics() {
 		memory: parse_meminfo(meminfo),
 		temperatures,
 		gpus,
-		availability: { cpu_usage: cpu_usage_percent !== null, hwmon: temperatures.length > 0, nvidia_smi: gpus.length > 0 }
+		availability: { cpu_usage: cpu_usage_percent !== null, hwmon: hwmon_temperatures.length > 0, nvidia_smi: gpus.length > 0 }
 	};
 }
