@@ -272,18 +272,43 @@ by_id("login-form").addEventListener("submit", async event => {
 		show_login(false); set_status(true); await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
 	} catch (error) { show_login(true, error.message); }
 });
-by_id("global-intensity").addEventListener("input", update_intensity_label);
-by_id("global-intensity").addEventListener("change", async () => {
-	const slider = by_id("global-intensity");
-	slider.disabled = true;
+let intensity_timer = null;
+let intensity_save_running = false;
+let pending_intensity = null;
+async function save_intensity(value) {
+	pending_intensity = value;
+	if (intensity_save_running) return;
+	intensity_save_running = true;
 	try {
-		const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: Number(slider.value) }) });
-		state.intensity = result.intensity;
-		by_id("intensity-status").textContent = `Saved · ${result.intensity}%`;
-		await reapply_saved_lighting();
-	} catch (error) {
-		by_id("intensity-status").textContent = `Could not save: ${error.message}`;
-	} finally { slider.disabled = false; }
+		while (pending_intensity !== null) {
+			const next_value = pending_intensity;
+			pending_intensity = null;
+			try {
+				const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: next_value }) });
+				state.intensity = result.intensity;
+				by_id("intensity-status").textContent = `Applied · ${result.intensity}%`;
+				await reapply_saved_lighting();
+			} catch (error) {
+				by_id("intensity-status").textContent = `Could not apply: ${error.message}`;
+			}
+		}
+	} finally {
+		intensity_save_running = false;
+		if (pending_intensity !== null) save_intensity(pending_intensity);
+	}
+}
+by_id("global-intensity").addEventListener("input", () => {
+	update_intensity_label();
+	if (intensity_timer) clearTimeout(intensity_timer);
+	intensity_timer = setTimeout(() => {
+		intensity_timer = null;
+		save_intensity(Number(by_id("global-intensity").value));
+	}, 120);
+});
+by_id("global-intensity").addEventListener("change", () => {
+	if (intensity_timer) clearTimeout(intensity_timer);
+	intensity_timer = null;
+	save_intensity(Number(by_id("global-intensity").value));
 });
 by_id("fallback-color").addEventListener("change", async () => {
 	const picker = by_id("fallback-color");
