@@ -66,3 +66,23 @@ test("rejects zone and LED rules without a target index", () => {
 	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">", threshold: 1, color: "#ffffff", target: "zone" }]));
 	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">", threshold: 1, color: "#ffffff", target: "led" }]));
 });
+
+
+test("supports range conditions and GPU memory percentage", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	engine.set_rules([
+		{ id: "gpu-vram", metric: "gpu.memory_used_percent", operator: "between", threshold: 40, threshold_max: 60, color: "#ffaa00", priority: 2 },
+		{ id: "cpu-range", metric: "cpu.usage_percent", operator: "outside", threshold: 20, threshold_max: 80, color: "#ff0000", priority: 1 }
+	]);
+	const result = engine.resolve(metrics);
+	assert.equal(result.id, "gpu-vram");
+	assert.equal(engine.resolve({ ...metrics, gpus: [{ ...metrics.gpus[0], memory_used_mib: 90, memory_total_mib: 100 }] }).id, "cpu-range");
+});
+
+test("rejects invalid range bounds", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	assert.throws(() => engine.set_rules([{
+		metric: "cpu.usage_percent", operator: "between", threshold: 80,
+		threshold_max: 70, color: "#ffffff"
+	}]));
+});
