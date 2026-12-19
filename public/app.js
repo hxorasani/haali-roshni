@@ -1,4 +1,14 @@
 const by_id = id => document.getElementById(id);
+function create_id() {
+	if (globalThis.crypto?.randomUUID) return globalThis.create_id();
+	const bytes = new Uint8Array(16);
+	if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+	else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+	bytes[6] = (bytes[6] & 0x0f) | 0x40;
+	bytes[8] = (bytes[8] & 0x3f) | 0x80;
+	const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "", intensity: 100 };
 const lighting_key = "haali_roshni_lighting_v1";
 const lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();
@@ -277,7 +287,7 @@ by_id("refresh-devices").addEventListener("click", refresh_devices);
 by_id("add-rule").addEventListener("click", async () => {
 	const target = by_id("rule-target").value;
 	state.rules.push({
-		id: crypto.randomUUID(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
+		id: create_id(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
 		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
@@ -306,7 +316,7 @@ const rule_presets = {
 document.querySelectorAll(".rule-preset").forEach(button => button.addEventListener("click", async () => {
 	const preset = rule_presets[button.dataset.preset];
 	if (!preset) return;
-	state.rules.push({ id: crypto.randomUUID(), ...preset, enabled: true, target: "device", device_id: null, priority: 100 - state.rules.length });
+	state.rules.push({ id: create_id(), ...preset, enabled: true, target: "device", device_id: null, priority: 100 - state.rules.length });
 	render_rules();
 	await save_rules();
 }));
