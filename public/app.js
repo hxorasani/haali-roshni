@@ -119,6 +119,11 @@ async function refresh_devices() {
 				color: card.querySelector(`[data-led-color="${button.dataset.ledId}"]`).value
 			}, button);
 		}));
+		const device_select = by_id("rule-device");
+		const selected_device = device_select.value;
+		device_select.innerHTML = '<option value="">First available</option>' + state.devices.map(device => `<option value="${device.id}">${escape_html(device.display_name || device.name)}</option>`).join("");
+		device_select.value = selected_device;
+		if (state.rules.length) render_rules();
 	} catch (error) {
 		container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB unavailable</h3><p>${escape_html(error.message)}</p></div><span class="tag pending">Offline</span></article>`;
 	}
