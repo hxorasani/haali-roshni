@@ -31,10 +31,21 @@
 				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
 				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
 				<section class="panel rules-panel">
-					<p class="muted">Rules are evaluated by priority. A matching rule applies its colour to the first OpenRGB device. Automation is off by default.</p>
-					<div class="rule-row"><label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage</option><option value="memory.used_percent">Memory usage</option><option value="gpu.temperature_celsius">GPU temperature</option><option value="gpu.utilization_percent">GPU usage</option></select></label><label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option></select></label><label>Threshold<input id="rule-threshold" type="number" value="80" min="0" max="100"></label><label>Colour<input id="rule-color" type="color" value="#ff5733"></label><button id="add-rule">Add rule</button></div>
+					<p class="muted">Create rules such as “when GPU temperature reaches 75°C, turn a selected zone orange”. Changes save automatically. Higher priority rules win. Automation is off by default.</p>
+					<div class="rule-row rule-builder">
+						<label>Rule name<input id="rule-name" value="High temperature warning" maxlength="64"></label>
+						<label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage (%)</option><option value="memory.used_percent">Memory usage (%)</option><option value="gpu.temperature_celsius">GPU temperature (°C)</option><option value="gpu.utilization_percent">GPU usage (%)</option></select></label>
+						<label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option><option value="==">Exactly</option></select></label>
+						<label>Threshold<input id="rule-threshold" type="number" value="80" step="any"></label>
+						<label>Colour<input id="rule-color" type="color" value="#ff5733"></label>
+						<label>Target<select id="rule-target"><option value="device">Whole device</option><option value="zone">Specific zone</option><option value="led">Individual LED</option></select></label>
+						<label>Device<select id="rule-device"><option value="">First available</option></select></label>
+						<label id="rule-zone-field" class="hidden">Zone number<input id="rule-zone" type="number" min="1" value="1"></label>
+						<label id="rule-led-field" class="hidden">LED number<input id="rule-led" type="number" min="1" value="1"></label>
+						<button id="add-rule">Add rule</button>
+					</div>
 					<div id="rules-list" class="rules-list"><p class="muted">No rules configured.</p></div>
-					<button id="save-rules" class="secondary">Save rules</button><span id="rules-message" class="muted"></span>
+					<button id="save-rules" class="secondary">Save all changes</button><span id="rules-message" class="muted" role="status">Changes are saved automatically.</span>
 				</section>
 			</div>
 		</main>
