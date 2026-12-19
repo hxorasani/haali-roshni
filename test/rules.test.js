@@ -5,7 +5,7 @@ import { RuleEngine } from "../src/services/rules.js";
 const metrics = {
 	cpu: { usage_percent: 92 },
 	memory: { used_percent: 48 },
-	gpus: [{ temperature_celsius: 71, utilization_percent: 88 }]
+	gpus: [{ temperature_celsius: 71, utilization_percent: 88, memory_used_mib: 50, memory_total_mib: 100 }]
 };
 
 test("selects the matching rule with the highest priority", () => {
