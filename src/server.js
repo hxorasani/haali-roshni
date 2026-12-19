@@ -9,8 +9,12 @@ import { RuleEngine } from "./services/rules.js";
 
 const project_dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const public_dir = path.join(project_dir, "public");
-const openrgb = new OpenRgb({ host: config.openrgb_host, port: config.openrgb_port });
+const openrgb = new OpenRgb({ host: config.openrgb_host, port: config.openrgb_port, intensity: 100 });
 const automation_state_file = path.join(config.state_dir, "automation.json");
+const settings_file = path.join(config.state_dir, "settings.json");
+let global_intensity = 100;
+const settings_file = path.join(config.state_dir, "settings.json");
+let global_intensity = 100;
 let cached_metrics = null;
 let last_metrics_error = null;
 let metrics_refreshing = false;
@@ -99,6 +103,13 @@ try {
 } catch (error) {
 	if (error.code !== "ENOENT") console.warn(`Could not load saved automation state: ${error.message}`);
 }
+try {
+	const saved_settings = JSON.parse(await readFile(settings_file, "utf8"));
+	if (Number.isFinite(saved_settings.intensity)) global_intensity = Math.max(0, Math.min(100, saved_settings.intensity));
+} catch (error) {
+	if (error.code !== "ENOENT") console.warn(`Could not load saved settings: ${error.message}`);
+}
+openrgb.set_intensity(global_intensity);
 if (automation_enabled) automation_engine.start();
 
 const server = http.createServer(async (request, response) => {
@@ -116,6 +127,23 @@ const server = http.createServer(async (request, response) => {
 		}
 		if (pathname.startsWith("/api/")) {
 			if (!authorized(request)) { send_json(response, 401, { error: "Authentication required." }); return; }
+			if (request.method === "GET" && pathname === "/api/settings") {
+				send_json(response, 200, { intensity: global_intensity });
+				return;
+			}
+			if (request.method === "PUT" && pathname === "/api/settings/intensity") {
+				const body = await read_json(request);
+				const intensity = Number(body.intensity);
+				if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Intensity must be between 0 and 100.");
+				global_intensity = intensity;
+				openrgb.set_intensity(intensity);
+				await mkdir(config.state_dir, { recursive: true });
+				const temporary_file = `${settings_file}.tmp-${process.pid}`;
+				await writeFile(temporary_file, JSON.stringify({ intensity }, null, 2), { mode: 0o600 });
+				await rename(temporary_file, settings_file);
+				send_json(response, 200, { saved: true, intensity });
+				return;
+			}
 			if (request.method === "GET" && pathname === "/api/metrics") {
 				send_json(response, 200, { ...cached_metrics, metrics_error: last_metrics_error });
 				return;
