@@ -299,7 +299,7 @@ async function save_intensity(value) {
 }
 by_id("global-intensity").addEventListener("input", () => {
 	update_intensity_label();
-	if (intensity_timer) clearTimeout(intensity_timer);
+	if (intensity_timer) return;
 	intensity_timer = setTimeout(() => {
 		intensity_timer = null;
 		save_intensity(Number(by_id("global-intensity").value));
