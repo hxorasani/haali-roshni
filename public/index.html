@@ -27,7 +27,13 @@
 				</section>
 				<section class="section-heading second-heading"><div><p class="eyebrow">HARDWARE SENSORS</p><h2>Temperatures</h2></div></section>
 				<section class="panel sensor-panel" id="temperatures"><p class="muted">Waiting for sensor data…</p></section>
-				<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
+				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div><strong id="intensity-value">100%</strong></section>
+				<section class="panel intensity-panel">
+					<div class="intensity-copy"><strong>Brightness for all RGB output</strong><span>Scales device, zone, individual LED, and automation colours. Your original colour choices remain unchanged.</span></div>
+					<div class="intensity-slider"><span>Dim</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100"><span>Full</span></div>
+					<p id="intensity-status" class="muted" role="status">100% · Full brightness</p>
+				</section>
+								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
 				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
 				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
 				<section class="panel rules-panel">
