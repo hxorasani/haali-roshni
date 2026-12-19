@@ -1,5 +1,5 @@
-const METRICS = ["cpu.usage_percent", "memory.used_percent", "gpu.temperature_celsius", "gpu.utilization_percent"];
-const OPERATORS = [">", ">=", "<", "<=", "=="];
+const METRICS = ["cpu.usage_percent", "memory.used_percent", "cpu.temperature_celsius", "gpu.temperature_celsius", "gpu.utilization_percent", "gpu.memory_used_percent"];
+const OPERATORS = [">", ">=", "<", "<=", "==", "between", "outside"];
 const TARGETS = ["device", "zone", "led"];
 
 export class RuleEngine {
@@ -19,21 +19,21 @@ export class RuleEngine {
 		this.rules = rules.map((rule, index) => {
 			const metric = METRICS.includes(rule.metric) ? rule.metric : null;
 			const operator = OPERATORS.includes(rule.operator) ? rule.operator : null;
-			const threshold = Number(rule.threshold);
+			const threshold = Number(rule.threshold);\n\t\t\tconst threshold_max = Number(rule.threshold_max);
 			const color = /^#?[0-9a-f]{6}$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
 			const zone_id = rule.zone_id === null || rule.zone_id === undefined || rule.zone_id === "" ? null : Number(rule.zone_id);
 			const led_id = rule.led_id === null || rule.led_id === undefined || rule.led_id === "" ? null : Number(rule.led_id);
 			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
-			if (!metric || !operator || !Number.isFinite(threshold) || !color) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, or colour.`);
+			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold))) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
 			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!Number.isInteger(led_id) || led_id < 0))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
 			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
 			return {
 				id: String(rule.id || index + 1).slice(0, 48),
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
-				metric, operator, threshold, color: `#${color}`,
+				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color}`,
 				priority, target, device_id, zone_id, led_id
 			};
 		});
@@ -42,11 +42,15 @@ export class RuleEngine {
 	get_rules() { return this.rules.map(rule => ({ ...rule })); }
 
 	resolve(metrics) {
+		const cpu_temperature = metrics.temperatures?.find(sensor => /cpu|k10temp|coretemp|package/i.test(`${sensor.source} ${sensor.label}`))?.celsius;
+		const gpu = metrics.gpus?.[0];
 		const values = {
 			"cpu.usage_percent": metrics.cpu?.usage_percent,
 			"memory.used_percent": metrics.memory?.used_percent,
-			"gpu.temperature_celsius": metrics.gpus?.[0]?.temperature_celsius,
-			"gpu.utilization_percent": metrics.gpus?.[0]?.utilization_percent
+			"cpu.temperature_celsius": cpu_temperature,
+			"gpu.temperature_celsius": gpu?.temperature_celsius,
+			"gpu.utilization_percent": gpu?.utilization_percent,
+			"gpu.memory_used_percent": gpu && gpu.memory_total_mib > 0 ? gpu.memory_used_mib / gpu.memory_total_mib * 100 : null
 		};
 		const matches = this.rules.filter(rule => {
 			if (!rule.enabled || !Number.isFinite(values[rule.metric])) return false;
@@ -55,6 +59,8 @@ export class RuleEngine {
 				: rule.operator === ">=" ? value >= rule.threshold
 				: rule.operator === "<" ? value < rule.threshold
 				: rule.operator === "<=" ? value <= rule.threshold
+				: rule.operator === "between" ? value >= rule.threshold && value <= rule.threshold_max
+				: rule.operator === "outside" ? value < rule.threshold || value > rule.threshold_max
 				: value === rule.threshold;
 		}).sort((a, b) => b.priority - a.priority);
 		return matches[0] || null;
