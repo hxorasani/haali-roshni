@@ -84,7 +84,7 @@ automation_engine.lighting_provider.apply = (device_id, color, rule) => rule.tar
 let automation_save_queue = Promise.resolve();
 function save_automation_state() {
 	const snapshot = JSON.stringify({ enabled: automation_enabled, rules: automation_engine.get_rules() }, null, 2);
-	automation_save_queue = automation_save_queue.then(async () => {
+	automation_save_queue = automation_save_queue.catch(() => {}).then(async () => {
 		await mkdir(config.state_dir, { recursive: true });
 		const temporary_file = `${automation_state_file}.tmp-${process.pid}`;
 		await writeFile(temporary_file, snapshot, { mode: 0o600 });
