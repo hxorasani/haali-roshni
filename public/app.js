@@ -106,7 +106,7 @@ async function refresh_devices() {
 		container.querySelectorAll(".apply-zone").forEach(button => button.addEventListener("click", () => {
 			const card = button.closest(".device-card");
 			apply_lighting("/api/openrgb/zone-color", {
-				device_id: Number(state.devices.find(device => card.querySelector(".apply-color")?.dataset.deviceId == device.id)?.id),
+				device_id: Number(card.querySelector(".apply-color").dataset.deviceId),
 				zone_id: Number(button.dataset.zoneId),
 				color: card.querySelector(`[data-zone-color="${button.dataset.zoneId}"]`).value
 			}, button, "Zone updated");
