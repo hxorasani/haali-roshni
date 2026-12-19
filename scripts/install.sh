@@ -73,6 +73,7 @@ OPENRGB_HOST=127.0.0.1
 OPENRGB_PORT=6742
 METRICS_INTERVAL_MS=3000
 AUTOMATION_INTERVAL_MS=5000
+HAALI_ROSHNI_STATE_DIR=$state_dir
 EOF
 	chown root:"$service_group" "$config_file"
 	chmod 0640 "$config_file"
@@ -81,6 +82,9 @@ EOF
 	chmod 0600 "$state_dir/initial-access-token"
 	warning "A new access token was generated."
 else
+	if ! grep -q '^HAALI_ROSHNI_STATE_DIR=' "$config_file"; then
+		printf '\nHAALI_ROSHNI_STATE_DIR=%s\n' "$state_dir" >> "$config_file"
+	fi
 	chown root:"$service_group" "$config_file"
 	chmod 0640 "$config_file"
 	success "Existing configuration preserved"

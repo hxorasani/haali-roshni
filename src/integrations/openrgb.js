@@ -1,0 +1,149 @@
+import net from "node:net";
+
+const SDK_VERSION = 5;
+const PACKET = { controller_count: 0, controller_data: 1, protocol_version: 40, set_client_name: 50, update_leds: 1050 };
+const MAX_PACKET_SIZE = 8 * 1024 * 1024;
+
+function make_packet(device_id, packet_id, payload = Buffer.alloc(0)) {
+	const header = Buffer.alloc(16);
+	header.write("ORGB", 0, "ascii");
+	header.writeUInt32LE(device_id >>> 0, 4);
+	header.writeUInt32LE(packet_id >>> 0, 8);
+	header.writeUInt32LE(payload.length, 12);
+	return Buffer.concat([header, payload]);
+}
+function read_frame(buffer) {
+	if (buffer.length < 16) return null;
+	if (buffer.toString("ascii", 0, 4) !== "ORGB") throw new Error("OpenRGB returned an invalid packet header.");
+	const size = buffer.readUInt32LE(12);
+	if (size > MAX_PACKET_SIZE) throw new Error("OpenRGB packet exceeded the safety limit.");
+	if (buffer.length < 16 + size) return null;
+	return { device_id: buffer.readUInt32LE(4), packet_id: buffer.readUInt32LE(8), payload: buffer.subarray(16, 16 + size), remaining: buffer.subarray(16 + size) };
+}
+class OpenRgbConnection {
+	constructor(host, port) { this.host=host; this.port=port; this.socket=null; this.buffer=Buffer.alloc(0); this.pending=[]; this.waiters=[]; this.closed=false; }
+	async connect() {
+		await new Promise((resolve,reject)=>{
+			const socket=net.createConnection({host:this.host,port:this.port}); this.socket=socket;
+			const timer=setTimeout(()=>{socket.destroy();reject(new Error("OpenRGB connection timed out."));},2500);
+			socket.once("connect",()=>{clearTimeout(timer);resolve();});
+			socket.once("error",error=>{clearTimeout(timer);reject(error);});
+			socket.on("data",chunk=>this.on_data(chunk));
+			socket.on("close",()=>{this.closed=true;this.flush_waiters(new Error("OpenRGB connection closed."));});
+		});
+	}
+	on_data(chunk) {
+		this.buffer=Buffer.concat([this.buffer,chunk]);
+		try {
+			while(true) {
+				const frame=read_frame(this.buffer); if(!frame) break; this.buffer=frame.remaining;
+				const index=this.waiters.findIndex(waiter=>waiter.packet_id===frame.packet_id&&(waiter.device_id===null||waiter.device_id===frame.device_id));
+				if(index>=0){const [waiter]=this.waiters.splice(index,1);clearTimeout(waiter.timer);waiter.resolve(frame);} else this.pending.push(frame);
+			}
+		} catch(error) { this.flush_waiters(error); this.socket?.destroy(); }
+	}
+	flush_waiters(error) { for(const waiter of this.waiters.splice(0)){clearTimeout(waiter.timer);waiter.reject(error);} }
+	async request(device_id,packet_id,payload=Buffer.alloc(0),timeout_ms=2500) {
+		if(!this.socket||this.closed) throw new Error("OpenRGB is not connected.");
+		const existing=this.pending.findIndex(frame=>frame.packet_id===packet_id&&(device_id===null||frame.device_id===device_id));
+		if(existing>=0) return this.pending.splice(existing,1)[0];
+		const response=new Promise((resolve,reject)=>{
+			const waiter={device_id,packet_id,resolve,reject,timer:null};
+			waiter.timer=setTimeout(()=>{this.waiters=this.waiters.filter(item=>item!==waiter);reject(new Error("OpenRGB did not respond in time."));},timeout_ms);
+			this.waiters.push(waiter);
+		});
+		this.socket.write(make_packet(device_id??0,packet_id,payload)); return response;
+	}
+	send(device_id,packet_id,payload=Buffer.alloc(0)){if(!this.socket||this.closed)throw new Error("OpenRGB is not connected.");this.socket.write(make_packet(device_id,packet_id,payload));}
+	close(){this.socket?.end();this.socket?.destroy();this.closed=true;}
+}
+class Cursor {
+	constructor(buffer){this.buffer=buffer;this.offset=0;}
+	need(size){if(this.offset+size>this.buffer.length)throw new Error("OpenRGB device data was truncated.");}
+	u16(){this.need(2);const value=this.buffer.readUInt16LE(this.offset);this.offset+=2;return value;}
+	u32(){this.need(4);const value=this.buffer.readUInt32LE(this.offset);this.offset+=4;return value;}
+	i32(){this.need(4);const value=this.buffer.readInt32LE(this.offset);this.offset+=4;return value;}
+	string(){const size=this.u16();this.need(size);const value=this.buffer.toString("utf8",this.offset,this.offset+size).replace(/\0+$/,"");this.offset+=size;return value;}
+	skip(size){this.need(size);this.offset+=size;}
+}
+function parse_mode(cursor,version) {
+	const name=cursor.string(); if(version<6)cursor.i32();
+	const flags=cursor.u32(),speed_min=cursor.u32(),speed_max=cursor.u32();
+	if(version>=3){cursor.u32();cursor.u32();}
+	cursor.u32();cursor.u32();cursor.u32();
+	if(version>=3)cursor.u32();
+	cursor.u32();
+	const color_mode=cursor.u32(),color_count=cursor.u16(),colors=[];
+	for(let index=0;index<color_count;index++)colors.push(cursor.u32());
+	return {name,flags,speed_min,speed_max,color_mode,colors};
+}
+function parse_device(device_id,payload,version) {
+	const cursor=new Cursor(payload);cursor.u32();
+	const type=cursor.i32(),name=cursor.string(),vendor=version>=1?cursor.string():"";
+	const description=cursor.string(),device_version=cursor.string(),serial=cursor.string(),location=cursor.string();
+	const mode_count=cursor.u16(),active_mode=cursor.i32(),modes=[];
+	for(let i=0;i<mode_count;i++)modes.push(parse_mode(cursor,version));
+	const zone_count=cursor.u16(),zones=[];
+	for(let i=0;i<zone_count;i++){
+		const zone_name=cursor.string(),zone_type=cursor.i32(),leds_min=cursor.u32(),leds_max=cursor.u32(),leds_count=cursor.u32();
+		const matrix_length=cursor.u16();if(matrix_length)cursor.skip(matrix_length);
+		const segments=[];
+		if(version>=4){const count=cursor.u16();for(let j=0;j<count;j++){const segment_name=cursor.string(),segment_type=cursor.i32(),start=cursor.u32(),count_leds=cursor.u32();if(version>=6){const matrix_size=cursor.u16();if(matrix_size)cursor.skip(matrix_size);cursor.u32();}segments.push({name:segment_name,type:segment_type,start,count:count_leds});}}
+		if(version>=5)cursor.u32();
+		let zone_active_mode=null;
+		if(version>=6){zone_active_mode=cursor.i32();const count=cursor.u16();for(let j=0;j<count;j++)parse_mode(cursor,version);cursor.string();}
+		zones.push({name:zone_name,type:zone_type,leds_min,leds_max,leds_count,segments,active_mode:zone_active_mode});
+	}
+	const led_count=cursor.u16(),leds=[];
+	for(let i=0;i<led_count;i++){leds.push({name:cursor.string(),index:i});if(version<6)cursor.u32();}
+	const color_count=cursor.u16(),colors=[];
+	for(let i=0;i<color_count;i++)colors.push(cursor.u32());
+	if(version>=5){const count=cursor.u16();for(let i=0;i<count;i++)cursor.string();cursor.u32();}
+	let display_name=name;
+	if(version>=6){display_name=cursor.string();cursor.skip(cursor.u32());}
+	return {id:device_id,type,name,display_name,vendor,description,version:device_version,serial,location,active_mode,modes,zones,leds,colors};
+}
+function color_to_buffer(color) {
+	const match=/^#?([0-9a-f]{6})$/i.exec(color);if(!match)throw new Error("Color must be a six-digit hexadecimal value.");
+	const value=match[1],buffer=Buffer.alloc(4);
+	buffer.writeUInt32LE(parseInt(value.slice(0,2),16)|(parseInt(value.slice(2,4),16)<<8)|(parseInt(value.slice(4,6),16)<<16));
+	return buffer;
+}
+export class OpenRgb {
+	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;}
+	async with_connection(callback){
+		const connection=new OpenRgbConnection(this.host,this.port);
+		try{
+			await connection.connect();const payload=Buffer.alloc(4);payload.writeUInt32LE(SDK_VERSION);let version=0;
+			try{const response=await connection.request(0,PACKET.protocol_version,payload,450);version=Math.min(SDK_VERSION,response.payload.readUInt32LE(0));}catch{}
+			connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\0"));
+			return await callback(connection,version);
+		}finally{connection.close();}
+	}
+	async get_devices(){
+		return this.with_connection(async(connection,version)=>{
+			const count_frame=await connection.request(0,PACKET.controller_count);
+			if(count_frame.payload.length<4)throw new Error("OpenRGB returned an invalid controller count.");
+			const count=count_frame.payload.readUInt32LE(0);if(count>128)throw new Error("OpenRGB reported an unreasonable number of devices.");
+			const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
+			const devices=[];
+			for(const id of ids){const payload=Buffer.alloc(version?4:0);if(version)payload.writeUInt32LE(version);const frame=await connection.request(id,PACKET.controller_data,payload);devices.push(parse_device(id,frame.payload,version));}
+			return {connected:true,host:this.host,port:this.port,protocol_version:version,devices};
+		});
+	}
+	async set_device_color(device_id,color){
+		const packed=color_to_buffer(color);
+		return this.with_connection(async(connection,version)=>{
+			const count_frame=await connection.request(0,PACKET.controller_count),count=count_frame.payload.readUInt32LE(0);
+			const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
+			if(!ids.includes(device_id))throw new Error("The selected OpenRGB device is no longer available. Refresh the device list.");
+			const request=Buffer.alloc(version?4:0);if(version)request.writeUInt32LE(version);
+			const frame=await connection.request(device_id,PACKET.controller_data,request),device=parse_device(device_id,frame.payload,version);
+			if(!device.leds.length)throw new Error("The selected device has no individually addressable LEDs.");
+			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length-4,0);payload.writeUInt16LE(device.leds.length,4);
+			for(let i=0;i<device.leds.length;i++)packed.copy(payload,6+i*4);
+			connection.send(device_id,PACKET.update_leds,payload);
+			return {applied:true,device:device.name,led_count:device.leds.length,color};
+		});
+	}
+}
