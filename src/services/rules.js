@@ -14,6 +14,7 @@ export class RuleEngine {
 		this.last_applied = null;
 		this.fallback_color = "#a78bfa";
 		this.active_application = null;
+		this.fallback_devices = new Map();
 	}
 
 	set_rules(rules) {
@@ -81,17 +82,34 @@ export class RuleEngine {
 		try {
 			const metrics = await this.metrics_provider();
 			const winner = this.resolve(metrics);
-			if (!winner && !this.active_application) return;
 			const devices_result = await this.lighting_provider();
-			if (!winner) {
-				const previous = this.active_application;
-				if (!devices_result.devices?.some(item => item.id === previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
-				await this.lighting_provider.apply(previous.device_id, this.fallback_color, previous);
+			const devices = devices_result.devices || [];
+			const current_ids = new Set(devices.map(device => device.id));
+			for (const device_id of this.fallback_devices.keys()) {
+				if (!current_ids.has(device_id)) this.fallback_devices.delete(device_id);
+			}
+			let fallback_changed = false;
+			for (const device of devices) {
+				if (this.fallback_devices.get(device.id) === this.fallback_color) continue;
+				await this.lighting_provider.apply(device.id, this.fallback_color, { target: "device" });
+				this.fallback_devices.set(device.id, this.fallback_color);
+				fallback_changed = true;
+			}
+			if (fallback_changed) {
 				this.active_application = null;
+				this.last_applied = null;
+			}
+			if (!winner) {
+				if (this.active_application) {
+					const previous = this.active_application;
+					if (!current_ids.has(previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
+					await this.lighting_provider.apply(previous.device_id, this.fallback_color, previous);
+					this.active_application = null;
+				}
 				this.last_applied = null;
 				return;
 			}
-			const device = devices_result.devices?.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices_result.devices?.[0] : null);
+			const device = devices.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_id, winner.color].join(":");
 			if (signature === this.last_applied) return;
@@ -112,7 +130,6 @@ export class RuleEngine {
 			this.running = false;
 		}
 	}
-
 	start() {
 		if (this.timer) return;
 		this.timer = setInterval(() => this.tick(), this.interval_ms);
