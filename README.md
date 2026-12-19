@@ -31,7 +31,7 @@ HOST=0.0.0.0 PORT=8787 node src/server.js
 From the repository directory:
 
 ```bash
-sudo ./scripts/install.sh
+sudo bash scripts/install.sh
 ```
 
 The installer copies the application to `/opt/haali-roshni`, creates a dedicated unprivileged system account, installs a systemd unit, and enables it at boot. The service does not depend on a graphical login.
@@ -55,7 +55,7 @@ sudo journalctl -u haali-roshni -f
 Uninstall:
 
 ```bash
-sudo ./scripts/uninstall.sh
+sudo bash scripts/uninstall.sh
 ```
 
 The uninstall script removes the application, service, and dedicated account. It asks before removing the configuration file.
