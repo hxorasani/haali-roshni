@@ -199,7 +199,11 @@ function render_rules() {
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);
 		if (field === "device_id" && input.value === "") rule.device_id = null;
-		if (field === "target") render_rules();
+		if (field === "target") {
+			if (rule.target === "zone" && !Number.isInteger(rule.zone_id)) rule.zone_id = 0;
+			if (rule.target === "led" && !Number.isInteger(rule.led_id)) rule.led_id = 0;
+			render_rules();
+		}
 		else {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
