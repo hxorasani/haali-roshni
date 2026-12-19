@@ -79,3 +79,27 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .footer-separator { padding: 0 7px; color: #a88edb; }
 @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, 1fr); } .intro-orb { width: 110px; height: 110px; margin-right: 0; } .device-list { grid-template-columns: 1fr; } .rule-row { grid-template-columns: 1fr 1fr; } .login-panel { align-items: stretch; flex-direction: column; } }
 @media (max-width: 480px) { .shell { width: calc(100% - 30px); } .intro-orb { display: none; } .cards { gap: 8px; } .metric { padding: 14px; } .metric-value { font-size: 21px; } .updated { max-width: 100px; text-align: right; } .rule-row { grid-template-columns: 1fr 1fr; } footer { gap: 15px; flex-wrap: wrap; } }
+
+/* Direct device, zone, and per-LED lighting controls */
+.device-list { grid-template-columns: 1fr; }
+.device-card { padding: 20px; }
+.lighting-section { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
+.lighting-section-heading { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.lighting-section-heading strong, .lighting-section-heading span { display: block; }
+.lighting-section-heading strong { font-size: 12px; }
+.lighting-section-heading span { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.lighting-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lighting-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: #151a23; }
+.lighting-row > input[type="color"] { flex: 0 0 44px; }
+.lighting-row button { margin-left: auto; white-space: nowrap; }
+.lighting-label { flex: 1; min-width: 0; }
+.lighting-label strong, .lighting-label span { display: block; }
+.lighting-label strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.lighting-label span { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.lighting-row.unavailable { opacity: .45; }
+.led-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 7px; }
+.led-control { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: #151a23; }
+.led-number { flex: 1; color: #cbd1dc; font-size: 10px; white-space: nowrap; }
+.led-control input[type="color"] { width: 34px; height: 30px; padding: 2px; }
+.led-control button { padding: 7px 8px; font-size: 9px; }
+@media (max-width: 600px) { .lighting-controls { grid-template-columns: 1fr; } .device-card { padding: 14px; } }
