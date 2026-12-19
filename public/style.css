@@ -103,3 +103,26 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .led-control input[type="color"] { width: 34px; height: 30px; padding: 2px; }
 .led-control button { padding: 7px 8px; font-size: 9px; }
 @media (max-width: 600px) { .lighting-controls { grid-template-columns: 1fr; } .device-card { padding: 14px; } }
+
+
+/* Automation rule editor */
+.rule-builder { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); align-items: end; }
+.rule-builder label, .rule-edit-grid label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.rule-builder button { min-height: 36px; }
+.rules-list { display: grid; gap: 10px; margin: 14px 0; }
+.rule-card { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #151a23; }
+.rule-card-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rule-card-top > strong { margin-right: auto; font-size: 12px; }
+.rule-priority { color: var(--muted); font-size: 10px; }
+.rule-card-top button { padding: 6px 9px; }
+.rule-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; }
+.rule-edit-grid input, .rule-edit-grid select { width: 100%; }
+.rule-summary { margin: 10px 0 0; }
+.rule-card .toggle { margin-right: 4px; }
+.rule-card .toggle input { accent-color: #a78bfa; }
+#rules-message { display: inline-block; margin-left: 10px; }
+@media (max-width: 600px) {
+	.rule-card-top { align-items: flex-start; }
+	.rule-card-top > strong { flex-basis: 100%; order: -1; }
+	.rule-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
