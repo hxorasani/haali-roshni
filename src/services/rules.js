@@ -1,3 +1,7 @@
+const METRICS = ["cpu.usage_percent", "memory.used_percent", "gpu.temperature_celsius", "gpu.utilization_percent"];
+const OPERATORS = [">", ">=", "<", "<=", "=="];
+const TARGETS = ["device", "zone", "led"];
+
 export class RuleEngine {
 	constructor({ metrics_provider, lighting_provider, interval_ms = 5000, logger = console }) {
 		this.metrics_provider = metrics_provider;
@@ -9,43 +13,87 @@ export class RuleEngine {
 		this.running = false;
 		this.last_applied = null;
 	}
+
 	set_rules(rules) {
-		if (!Array.isArray(rules)) throw new Error("Rules must be an array.");
-		this.rules = rules.slice(0, 32).map((rule, index) => {
-			const metric = ["cpu.usage_percent", "memory.used_percent", "gpu.temperature_celsius", "gpu.utilization_percent"].includes(rule.metric) ? rule.metric : null;
-			const operator = [">", ">=", "<", "<=", "=="].includes(rule.operator) ? rule.operator : null;
+		if (!Array.isArray(rules) || rules.length > 32) throw new Error("Rules must be an array containing at most 32 rules.");
+		this.rules = rules.map((rule, index) => {
+			const metric = METRICS.includes(rule.metric) ? rule.metric : null;
+			const operator = OPERATORS.includes(rule.operator) ? rule.operator : null;
 			const threshold = Number(rule.threshold);
 			const color = /^#?[0-9a-f]{6}$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
-			if (!metric || !operator || !Number.isFinite(threshold) || !color) throw new Error(`Rule ${index + 1} is invalid.`);
-			return { id: String(rule.id || index + 1).slice(0, 48), enabled: rule.enabled !== false, metric, operator, threshold, color: `#${color}`, priority: Number.isFinite(Number(rule.priority)) ? Number(rule.priority) : index };
+			const target = TARGETS.includes(rule.target) ? rule.target : "device";
+			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
+			const zone_id = rule.zone_id === null || rule.zone_id === undefined || rule.zone_id === "" ? null : Number(rule.zone_id);
+			const led_id = rule.led_id === null || rule.led_id === undefined || rule.led_id === "" ? null : Number(rule.led_id);
+			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
+			if (!metric || !operator || !Number.isFinite(threshold) || !color) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, or colour.`);
+			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!Number.isInteger(led_id) || led_id < 0))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
+			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
+			return {
+				id: String(rule.id || index + 1).slice(0, 48),
+				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
+				enabled: rule.enabled !== false,
+				metric, operator, threshold, color: `#${color}`,
+				priority, target, device_id, zone_id, led_id
+			};
 		});
 	}
-	get_rules() { return this.rules; }
+
+	get_rules() { return this.rules.map(rule => ({ ...rule })); }
+
 	resolve(metrics) {
-		const values = { "cpu.usage_percent": metrics.cpu.usage_percent, "memory.used_percent": metrics.memory.used_percent, "gpu.temperature_celsius": metrics.gpus[0]?.temperature_celsius, "gpu.utilization_percent": metrics.gpus[0]?.utilization_percent };
+		const values = {
+			"cpu.usage_percent": metrics.cpu?.usage_percent,
+			"memory.used_percent": metrics.memory?.used_percent,
+			"gpu.temperature_celsius": metrics.gpus?.[0]?.temperature_celsius,
+			"gpu.utilization_percent": metrics.gpus?.[0]?.utilization_percent
+		};
 		const matches = this.rules.filter(rule => {
 			if (!rule.enabled || !Number.isFinite(values[rule.metric])) return false;
 			const value = values[rule.metric];
-			return rule.operator === ">" ? value > rule.threshold : rule.operator === ">=" ? value >= rule.threshold : rule.operator === "<" ? value < rule.threshold : rule.operator === "<=" ? value <= rule.threshold : value === rule.threshold;
+			return rule.operator === ">" ? value > rule.threshold
+				: rule.operator === ">=" ? value >= rule.threshold
+				: rule.operator === "<" ? value < rule.threshold
+				: rule.operator === "<=" ? value <= rule.threshold
+				: value === rule.threshold;
 		}).sort((a, b) => b.priority - a.priority);
 		return matches[0] || null;
 	}
+
 	async tick() {
 		if (this.running) return;
 		this.running = true;
 		try {
 			const metrics = await this.metrics_provider();
 			const winner = this.resolve(metrics);
-			if (winner && winner.color !== this.last_applied) {
-				const result = await this.lighting_provider();
-				if (result.devices?.length) {
-					await this.lighting_provider.apply(result.devices[0].id, winner.color);
-					this.last_applied = winner.color;
-				}
+			if (!winner) {
+				this.last_applied = null;
+				return;
 			}
-		} catch (error) { this.logger.warn(`Automation cycle skipped: ${error.message}`); }
-		finally { this.running = false; }
+			const devices_result = await this.lighting_provider();
+			const device = devices_result.devices?.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices_result.devices?.[0] : null);
+			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
+			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_id, winner.color].join(":");
+			if (signature === this.last_applied) return;
+			await this.lighting_provider.apply(device.id, winner.color, winner);
+			this.last_applied = signature;
+		} catch (error) {
+			this.logger.warn(`Automation cycle skipped: ${error.message}`);
+		} finally {
+			this.running = false;
+		}
 	}
-	start() { if (this.timer) return; this.timer = setInterval(() => this.tick(), this.interval_ms); this.timer.unref?.(); this.tick(); }
-	stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+
+	start() {
+		if (this.timer) return;
+		this.timer = setInterval(() => this.tick(), this.interval_ms);
+		this.timer.unref?.();
+		this.tick();
+	}
+
+	stop() {
+		if (this.timer) clearInterval(this.timer);
+		this.timer = null;
+		this.last_applied = null;
+	}
 }
