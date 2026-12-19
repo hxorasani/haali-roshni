@@ -83,7 +83,14 @@ EOF
 	warning "A new access token was generated."
 else
 	# Upgrade older installations while preserving any existing user settings.
-	grep -q '^HAALI_ROSHNI_TOKEN=' "$config_file" || printf '\nHAALI_ROSHNI_TOKEN=%s\n' "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')" >> "$config_file"
+	if ! grep -q '^HAALI_ROSHNI_TOKEN=' "$config_file"; then
+		token="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+		printf '\nHAALI_ROSHNI_TOKEN=%s\n' "$token" >> "$config_file"
+		printf '%s\n' "$token" > "$state_dir/initial-access-token"
+		chown "$service_user":"$service_group" "$state_dir/initial-access-token"
+		chmod 0600 "$state_dir/initial-access-token"
+		warning "A new access token was generated for this upgrade."
+	fi
 	grep -q '^OPENRGB_HOST=' "$config_file" || printf '\nOPENRGB_HOST=127.0.0.1\n' >> "$config_file"
 	grep -q '^OPENRGB_PORT=' "$config_file" || printf '\nOPENRGB_PORT=6742\n' >> "$config_file"
 	grep -q '^METRICS_INTERVAL_MS=' "$config_file" || printf '\nMETRICS_INTERVAL_MS=3000\n' >> "$config_file"
