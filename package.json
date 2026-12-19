@@ -1,0 +1,14 @@
+{
+	"name": "haali-roshni",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Self-hosted hardware monitoring, RGB lighting control, and automation dashboard for Linux",
+	"type": "module",
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"start": "node src/server.js",
+		"check": "node --check src/server.js"
+	}
+}
