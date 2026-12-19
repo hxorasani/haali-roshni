@@ -11,39 +11,34 @@
 <body>
 	<div class="shell">
 		<header class="topbar">
-			<a class="brand" href="/">
-				<span class="brand-mark">HR</span>
-				<span><strong>Haali Roshni</strong><small>Hardware control centre</small></span>
-			</a>
+			<a class="brand" href="/"><span class="brand-mark">HR</span><span><strong>Haali Roshni</strong><small>Hardware control centre</small></span></a>
 			<div class="service-state"><span class="status-dot" id="status-dot"></span><span id="service-status">Connecting</span></div>
 		</header>
-
 		<main>
-			<section class="intro">
-				<div>
-					<p class="eyebrow">LOCAL SYSTEM OVERVIEW</p>
-					<h1>Your hardware,<br><span>at a glance.</span></h1>
-					<p class="subtitle">A central place for system telemetry, lighting, and automation.</p>
-				</div>
-				<div class="intro-orb" aria-hidden="true"><span></span></div>
-			</section>
-
-			<section class="section-heading"><div><p class="eyebrow">OVERVIEW</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
-
-			<section class="cards">
-				<article class="panel metric"><div class="metric-label">HOST</div><div class="metric-value" id="hostname">—</div><div class="metric-note" id="platform">Detecting system</div></article>
-				<article class="panel metric"><div class="metric-label">PROCESSORS</div><div class="metric-value" id="cpu-count">—</div><div class="metric-note">Logical CPU threads</div></article>
-				<article class="panel metric"><div class="metric-label">MEMORY</div><div class="metric-value" id="memory-used">—</div><div class="meter"><span id="memory-meter"></span></div><div class="metric-note" id="memory-detail">Waiting for data</div></article>
-				<article class="panel metric"><div class="metric-label">SYSTEM LOAD</div><div class="metric-value" id="load-average">—</div><div class="metric-note">1 / 5 / 15 minute averages</div></article>
-			</section>
-
-			<section class="section-heading second-heading"><div><p class="eyebrow">INTEGRATIONS</p><h2>Connected services</h2></div></section>
-			<section class="integration-grid">
-				<article class="panel integration"><div class="integration-icon">◈</div><div><h3>OpenRGB</h3><p>RGB device integration is not configured yet.</p></div><span class="tag pending">Planned</span></article>
-				<article class="panel integration"><div class="integration-icon">⌁</div><div><h3>Hardware sensors</h3><p>Temperature and fan telemetry will be added through providers.</p></div><span class="tag pending">Planned</span></article>
-			</section>
+			<section class="intro"><div><p class="eyebrow">LOCAL SYSTEM OVERVIEW</p><h1>Your hardware,<br><span>at a glance.</span></h1><p class="subtitle">Live system telemetry, lighting controls, and automation.</p></div><div class="intro-orb" aria-hidden="true"><span></span></div></section>
+			<section id="login-panel" class="panel login-panel hidden"><div><p class="eyebrow">SECURE ACCESS</p><h2>Connect to your server</h2><p class="muted">Enter the access token printed during installation.</p></div><form id="login-form"><input id="access-token" type="password" autocomplete="current-password" placeholder="Access token" required><button type="submit">Connect</button><p id="login-error" class="error"></p></form></section>
+			<div id="dashboard">
+				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
+				<section class="cards">
+					<article class="panel metric"><div class="metric-label">CPU LOAD</div><div class="metric-value" id="cpu-usage">—</div><div class="metric-note" id="cpu-detail">Waiting for data</div><div class="meter"><span id="cpu-meter"></span></div></article>
+					<article class="panel metric"><div class="metric-label">MEMORY USED</div><div class="metric-value" id="memory-used">—</div><div class="metric-note" id="memory-detail">Waiting for data</div><div class="meter"><span id="memory-meter"></span></div></article>
+					<article class="panel metric"><div class="metric-label">GPU</div><div class="metric-value" id="gpu-usage">—</div><div class="metric-note" id="gpu-detail">No NVIDIA GPU data</div><div class="meter"><span id="gpu-meter"></span></div></article>
+					<article class="panel metric"><div class="metric-label">HOST</div><div class="metric-value" id="hostname">—</div><div class="metric-note" id="host-detail">Detecting system</div></article>
+				</section>
+				<section class="section-heading second-heading"><div><p class="eyebrow">HARDWARE SENSORS</p><h2>Temperatures</h2></div></section>
+				<section class="panel sensor-panel" id="temperatures"><p class="muted">Waiting for sensor data…</p></section>
+				<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
+				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
+				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
+				<section class="panel rules-panel">
+					<p class="muted">Rules are evaluated by priority. A matching rule applies its colour to the first OpenRGB device. Automation is off by default.</p>
+					<div class="rule-row"><label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage</option><option value="memory.used_percent">Memory usage</option><option value="gpu.temperature_celsius">GPU temperature</option><option value="gpu.utilization_percent">GPU usage</option></select></label><label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option></select></label><label>Threshold<input id="rule-threshold" type="number" value="80" min="0" max="100"></label><label>Colour<input id="rule-color" type="color" value="#ff5733"></label><button id="add-rule">Add rule</button></div>
+					<div id="rules-list" class="rules-list"><p class="muted">No rules configured.</p></div>
+					<button id="save-rules" class="secondary">Save rules</button><span id="rules-message" class="muted"></span>
+				</section>
+			</div>
 		</main>
-		<footer><span>HAALI ROSHNI <span class="footer-separator">/</span> 0.1.0</span><span>Local-first · Linux</span></footer>
+		<footer><span>HAALI ROSHNI <span class="footer-separator">/</span> 0.2.1</span><span>Local-first · Linux</span></footer>
 	</div>
 </body>
 </html>

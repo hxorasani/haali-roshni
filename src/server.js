@@ -1,119 +1,171 @@
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { config } from "./config.js";
+import { collect_system_metrics } from "./providers/system.js";
+import { OpenRgb } from "./integrations/openrgb.js";
+import { RuleEngine } from "./services/rules.js";
 
 const project_dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const public_dir = path.join(project_dir, "public");
-const host = process.env.HOST || "127.0.0.1";
-const port = Number.parseInt(process.env.PORT || "8787", 10);
+const openrgb = new OpenRgb({ host: config.openrgb_host, port: config.openrgb_port });
+const automation_state_file = path.join(config.state_dir, "automation.json");
+let cached_metrics = null;
+let last_metrics_error = null;
+let metrics_refreshing = false;
+let automation_enabled = false;
+let automation_engine = null;
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-	throw new Error("PORT must be an integer between 1 and 65535.");
+async function refresh_metrics() {
+	if (metrics_refreshing) return;
+	metrics_refreshing = true;
+	try { cached_metrics = await collect_system_metrics(); last_metrics_error = null; }
+	catch (error) { last_metrics_error = error.message; }
+	finally { metrics_refreshing = false; }
 }
+await refresh_metrics();
+const metrics_timer = setInterval(refresh_metrics, config.metrics_interval_ms);
+metrics_timer.unref?.();
 
 function send_json(response, status_code, data) {
 	response.writeHead(status_code, {
 		"content-type": "application/json; charset=utf-8",
 		"cache-control": "no-store",
-		"x-content-type-options": "nosniff"
+		"x-content-type-options": "nosniff",
+		"referrer-policy": "no-referrer"
 	});
 	response.end(JSON.stringify(data));
 }
-
-function get_system_info() {
-	const total_memory = os.totalmem();
-	const free_memory = os.freemem();
-	const load_average = os.loadavg();
-
-	return {
-		hostname: os.hostname(),
-		platform: os.platform(),
-		architecture: os.arch(),
-		uptime_seconds: Math.floor(os.uptime()),
-		cpu_count: os.cpus().length,
-		load_average: load_average.map(value => Number(value.toFixed(2))),
-		memory: {
-			total_bytes: total_memory,
-			free_bytes: free_memory,
-			used_bytes: total_memory - free_memory
-		},
-		node_version: process.version
-	};
+function authorized(request) {
+	if (!config.auth_token) return true;
+	const header = request.headers.authorization || "";
+	const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+	return token.length === config.auth_token.length && Buffer.from(token).equals(Buffer.from(config.auth_token));
 }
-
+async function read_json(request, max_bytes = 16384) {
+	const chunks = [];
+	let total = 0;
+	for await (const chunk of request) {
+		total += chunk.length;
+		if (total > max_bytes) throw new Error("Request body is too large.");
+		chunks.push(chunk);
+	}
+	return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+}
 async function serve_static(response, pathname) {
 	const requested_path = pathname === "/" ? "/index.html" : pathname;
 	const normalized_path = path.posix.normalize(requested_path);
-
 	if (!normalized_path.startsWith("/") || normalized_path.includes("..")) {
 		send_json(response, 400, { error: "Invalid path." });
 		return;
 	}
-
 	const file_path = path.join(public_dir, normalized_path);
 	if (!file_path.startsWith(public_dir + path.sep)) {
 		send_json(response, 403, { error: "Forbidden." });
 		return;
 	}
-
-	const content_types = {
-		".html": "text/html; charset=utf-8",
-		".css": "text/css; charset=utf-8",
-		".js": "text/javascript; charset=utf-8",
-		".svg": "image/svg+xml"
-	};
-
+	const content_types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml" };
 	try {
 		const content = await readFile(file_path);
-		const content_type = content_types[path.extname(file_path)] || "application/octet-stream";
-		response.writeHead(200, {
-			"content-type": content_type,
-			"x-content-type-options": "nosniff",
-			"cache-control": "no-cache"
-		});
+		response.writeHead(200, { "content-type": content_types[path.extname(file_path)] || "application/octet-stream", "x-content-type-options": "nosniff", "cache-control": "no-cache" });
 		response.end(content);
-	} catch {
-		send_json(response, 404, { error: "Not found." });
-	}
+	} catch { send_json(response, 404, { error: "Not found." }); }
 }
 
+automation_engine = new RuleEngine({
+	metrics_provider: collect_system_metrics,
+	lighting_provider: async () => openrgb.get_devices(),
+	interval_ms: config.automation_interval_ms,
+	logger: console
+});
+automation_engine.lighting_provider.apply = (device_id, color) => openrgb.set_device_color(device_id, color);
+
+async function save_automation_state() {
+	await mkdir(config.state_dir, { recursive: true });
+	await writeFile(automation_state_file, JSON.stringify({ enabled: automation_enabled, rules: automation_engine.get_rules() }, null, 2), { mode: 0o600 });
+}
+try {
+	const saved_state = JSON.parse(await readFile(automation_state_file, "utf8"));
+	if (Array.isArray(saved_state.rules)) automation_engine.set_rules(saved_state.rules);
+	automation_enabled = saved_state.enabled === true;
+} catch (error) {
+	if (error.code !== "ENOENT") console.warn(`Could not load saved automation state: ${error.message}`);
+}
+if (automation_enabled) automation_engine.start();
+
 const server = http.createServer(async (request, response) => {
-	const request_url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+	try {
+		const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+		const pathname = url.pathname;
 
-	if (request.method !== "GET") {
-		send_json(response, 405, { error: "Method not allowed." });
-		return;
+		if (request.method === "GET" && pathname === "/api/health") {
+			send_json(response, 200, { status: "ok", service: "haali-roshni", version: "0.2.1", timestamp: new Date().toISOString() });
+			return;
+		}
+		if (request.method === "GET" && pathname === "/api/auth/status") {
+			send_json(response, 200, { required: Boolean(config.auth_token) });
+			return;
+		}
+		if (pathname.startsWith("/api/")) {
+			if (!authorized(request)) { send_json(response, 401, { error: "Authentication required." }); return; }
+			if (request.method === "GET" && pathname === "/api/metrics") {
+				send_json(response, 200, { ...cached_metrics, metrics_error: last_metrics_error });
+				return;
+			}
+			if (request.method === "GET" && pathname === "/api/openrgb/devices") {
+				try { send_json(response, 200, await openrgb.get_devices()); }
+				catch (error) { send_json(response, 503, { connected: false, error: error.message, host: config.openrgb_host, port: config.openrgb_port, devices: [] }); }
+				return;
+			}
+			if (request.method === "POST" && pathname === "/api/openrgb/color") {
+				const body = await read_json(request);
+				const device_id = Number(body.device_id);
+				if (!Number.isInteger(device_id) || device_id < 0) throw new Error("A valid device_id is required.");
+				send_json(response, 200, await openrgb.set_device_color(device_id, String(body.color || "")));
+				return;
+			}
+			if (request.method === "GET" && pathname === "/api/automation/rules") {
+				send_json(response, 200, { enabled: automation_enabled, rules: automation_engine.get_rules() });
+				return;
+			}
+			if (request.method === "PUT" && pathname === "/api/automation/rules") {
+				const body = await read_json(request);
+				automation_engine.set_rules(body.rules);
+				await save_automation_state();
+				send_json(response, 200, { saved: true, rules: automation_engine.get_rules() });
+				return;
+			}
+			if (request.method === "POST" && pathname === "/api/automation/enabled") {
+				const body = await read_json(request);
+				automation_enabled = Boolean(body.enabled);
+				if (automation_enabled) automation_engine.start();
+				else automation_engine.stop();
+				await save_automation_state();
+				send_json(response, 200, { enabled: automation_enabled });
+				return;
+			}
+			send_json(response, 404, { error: "API endpoint not found." });
+			return;
+		}
+		if (request.method !== "GET") { send_json(response, 405, { error: "Method not allowed." }); return; }
+		await serve_static(response, pathname);
+	} catch (error) {
+		send_json(response, 400, { error: error.message || "Request failed." });
 	}
-
-	if (request_url.pathname === "/api/health") {
-		send_json(response, 200, {
-			status: "ok",
-			service: "haali-roshni",
-			version: "0.1.0",
-			timestamp: new Date().toISOString()
-		});
-		return;
-	}
-
-	if (request_url.pathname === "/api/system") {
-		send_json(response, 200, get_system_info());
-		return;
-	}
-
-	await serve_static(response, request_url.pathname);
 });
 
-server.listen(port, host, () => {
-	console.log(`Haali Roshni listening on http://${host}:${port}`);
+server.listen(config.port, config.host, () => {
+	console.log(`Haali Roshni 0.2.1 listening on http://${config.host}:${config.port}`);
+	console.log(`OpenRGB SDK target: ${config.openrgb_host}:${config.openrgb_port}`);
+	if (!config.auth_token) console.warn("WARNING: HAALI_ROSHNI_TOKEN is empty; API authentication is disabled.");
 });
-
 function shutdown(signal) {
 	console.log(`Received ${signal}; shutting down.`);
+	automation_engine.stop();
+	clearInterval(metrics_timer);
 	server.close(() => process.exit(0));
 	setTimeout(() => process.exit(1), 5000).unref();
 }
-
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
