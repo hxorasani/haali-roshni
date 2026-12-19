@@ -103,14 +103,19 @@ function parse_device(device_id,payload,version) {
 	if(version>=6){display_name=cursor.string();cursor.skip(cursor.u32());}
 	return {id:device_id,type,name,display_name,vendor,description,version:device_version,serial,location,active_mode,modes,zones,leds,colors};
 }
-function color_to_buffer(color) {
+function color_to_buffer(color, intensity = 100) {
 	const match=/^#?([0-9a-f]{6})$/i.exec(color);if(!match)throw new Error("Color must be a six-digit hexadecimal value.");
 	const value=match[1],buffer=Buffer.alloc(4);
-	buffer.writeUInt32LE(parseInt(value.slice(0,2),16)|(parseInt(value.slice(2,4),16)<<8)|(parseInt(value.slice(4,6),16)<<16));
+	const scale = Math.max(0, Math.min(100, Number(intensity))) / 100;
+	const red = Math.round(parseInt(value.slice(0,2),16) * scale);
+	const green = Math.round(parseInt(value.slice(2,4),16) * scale);
+	const blue = Math.round(parseInt(value.slice(4,6),16) * scale);
+	buffer.writeUInt32LE(red | (green << 8) | (blue << 16));
 	return buffer;
 }
 export class OpenRgb {
-	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;}
+	constructor({host="127.0.0.1",port=6742,intensity=100}={}){this.host=host;this.port=port;this.intensity=Math.max(0,Math.min(100,Number(intensity)||0));}
+	set_intensity(value){if(!Number.isFinite(Number(value))||Number(value)<0||Number(value)>100)throw new Error("Intensity must be between 0 and 100.");this.intensity=Number(value);return this.intensity;}
 	async with_connection(callback){
 		const connection=new OpenRgbConnection(this.host,this.port);
 		try{
@@ -133,7 +138,7 @@ export class OpenRgb {
 	}
 
 	async set_zone_color(device_id, zone_id, color) {
-		const packed = color_to_buffer(color);
+		const packed = color_to_buffer(color,this.intensity);
 		return this.with_connection(async (connection, version) => {
 			if (version < 0) throw new Error("OpenRGB protocol negotiation failed.");
 			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
@@ -151,7 +156,7 @@ export class OpenRgb {
 		});
 	}
 	async set_led_color(device_id, led_id, color) {
-		const packed = color_to_buffer(color);
+		const packed = color_to_buffer(color,this.intensity);
 		return this.with_connection(async (connection, version) => {
 			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
 			const device = parse_device(device_id, frame.payload, version);
@@ -165,7 +170,7 @@ export class OpenRgb {
 	}
 
 	async set_device_color(device_id,color){
-		const packed=color_to_buffer(color);
+		const packed=color_to_buffer(color,this.intensity);
 		return this.with_connection(async(connection,version)=>{
 			const count_frame=await connection.request(0,PACKET.controller_count),count=count_frame.payload.readUInt32LE(0);
 			const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
