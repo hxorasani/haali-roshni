@@ -1,7 +1,7 @@
 import net from "node:net";
 
 const SDK_VERSION = 5;
-const PACKET = { controller_count: 0, controller_data: 1, protocol_version: 40, set_client_name: 50, update_leds: 1050 };
+const PACKET = { controller_count: 0, controller_data: 1, protocol_version: 40, set_client_name: 50, update_leds: 1050, update_zone_leds: 1051, update_single_led: 1052 };
 const MAX_PACKET_SIZE = 8 * 1024 * 1024;
 
 function make_packet(device_id, packet_id, payload = Buffer.alloc(0)) {
@@ -131,6 +131,39 @@ export class OpenRgb {
 			return {connected:true,host:this.host,port:this.port,protocol_version:version,devices};
 		});
 	}
+
+	async set_zone_color(device_id, zone_id, color) {
+		const packed = color_to_buffer(color);
+		return this.with_connection(async (connection, version) => {
+			if (version < 0) throw new Error("OpenRGB protocol negotiation failed.");
+			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
+			const device = parse_device(device_id, frame.payload, version);
+			if (!Number.isInteger(zone_id) || zone_id < 0 || zone_id >= device.zones.length) throw new Error("The selected OpenRGB zone is no longer available.");
+			const zone = device.zones[zone_id];
+			if (!zone.leds_count) throw new Error("This zone has no addressable LEDs.");
+			const payload = Buffer.alloc(10 + zone.leds_count * 4);
+			payload.writeUInt32LE(payload.length, 0);
+			payload.writeUInt32LE(zone_id, 4);
+			payload.writeUInt16LE(zone.leds_count, 8);
+			for (let index = 0; index < zone.leds_count; index++) packed.copy(payload, 10 + index * 4);
+			connection.send(device_id, PACKET.update_zone_leds, payload);
+			return { applied: true, device: device.name, zone: zone.name, led_count: zone.leds_count, color };
+		});
+	}
+	async set_led_color(device_id, led_id, color) {
+		const packed = color_to_buffer(color);
+		return this.with_connection(async (connection, version) => {
+			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
+			const device = parse_device(device_id, frame.payload, version);
+			if (!Number.isInteger(led_id) || led_id < 0 || led_id >= device.leds.length) throw new Error("The selected LED is no longer available.");
+			const payload = Buffer.alloc(8);
+			payload.writeInt32LE(led_id, 0);
+			packed.copy(payload, 4);
+			connection.send(device_id, PACKET.update_single_led, payload);
+			return { applied: true, device: device.name, led: device.leds[led_id].name, led_id, color };
+		});
+	}
+
 	async set_device_color(device_id,color){
 		const packed=color_to_buffer(color);
 		return this.with_connection(async(connection,version)=>{
