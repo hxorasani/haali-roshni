@@ -144,16 +144,20 @@ function rule_summary(rule) {
 	const target = rule.target === "zone" ? `zone ${Number(rule.zone_id) + 1}` : rule.target === "led" ? `LED ${Number(rule.led_id) + 1}` : "whole device";
 	return `${metric_label(rule.metric)} ${operators[rule.operator] || rule.operator} ${rule.threshold} → ${target}`;
 }
-async function save_rules(show_message = true) {
-	try {
-		const result = await api("/api/automation/rules", { method: "PUT", body: JSON.stringify({ rules: state.rules }) });
-		state.rules = result.rules;
-		if (show_message) by_id("rules-message").textContent = "All rule changes saved.";
-		return true;
-	} catch (error) {
-		by_id("rules-message").textContent = `Save failed: ${error.message}`;
-		return false;
-	}
+let rules_save_queue = Promise.resolve();
+function save_rules(show_message = true) {
+	rules_save_queue = rules_save_queue.catch(() => {}).then(async () => {
+		try {
+			await api("/api/automation/rules", { method: "PUT", body: JSON.stringify({ rules: state.rules }) });
+			if (show_message) by_id("rules-message").textContent = "All rule changes saved.";
+			else by_id("rules-message").textContent = "Saving changes…";
+			return true;
+		} catch (error) {
+			by_id("rules-message").textContent = `Save failed: ${error.message}`;
+			return false;
+		}
+	});
+	return rules_save_queue;
 }
 function render_rules() {
 	const list = by_id("rules-list");
