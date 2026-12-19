@@ -1,6 +1,6 @@
 const by_id = id => document.getElementById(id);
 function create_id() {
-	if (globalThis.crypto?.randomUUID) return globalThis.create_id();
+	if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
 	const bytes = new Uint8Array(16);
 	if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
 	else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
