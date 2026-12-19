@@ -86,3 +86,23 @@ test("rejects invalid range bounds", () => {
 		threshold_max: 70, color: "#ffffff"
 	}]));
 });
+
+
+test("restores the fallback colour when a rule stops matching", async () => {
+	let cpu_usage = 95;
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: cpu_usage } }),
+		lighting_provider: async () => ({ devices: [{ id: 3 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_fallback_color("#123456");
+	engine.set_rules([{ id: "cpu-hot", metric: "cpu.usage_percent", operator: ">=", threshold: 80, color: "#ff0000", target: "led", led_id: 4 }]);
+	await engine.tick();
+	cpu_usage = 20;
+	await engine.tick();
+	assert.deepEqual(applied.map(([, color, target]) => [color, target.target, target.led_id]), [
+		["#ff0000", "led", 4],
+		["#123456", "led", 4]
+	]);
+});
