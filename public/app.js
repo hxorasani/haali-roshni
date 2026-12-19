@@ -158,7 +158,7 @@ async function refresh_devices() {
 	}
 }
 function metric_label(metric) {
-	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage" })[metric] || metric;
+	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "cpu.temperature_celsius": "CPU temperature", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage", "gpu.memory_used_percent": "GPU memory usage" })[metric] || metric;
 }
 function rule_summary(rule) {
 	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
@@ -198,12 +198,12 @@ function render_rules() {
 					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
 					<option value="memory.used_percent" ${rule.metric === "memory.used_percent" ? "selected" : ""}>Memory usage</option>
 					<option value="gpu.temperature_celsius" ${rule.metric === "gpu.temperature_celsius" ? "selected" : ""}>GPU temperature</option>
-					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>
+					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>\n\t\t\t\t\t<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
 				</select></label>
 				<label>Condition<select data-rule-field="operator" data-index="${index}">
-					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option>
+					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option><option value="between" ${rule.operator === "between" ? "selected" : ""}>Between</option><option value="outside" ${rule.operator === "outside" ? "selected" : ""}>Outside range</option>
 				</select></label>
-				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label>
+				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
 				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
 				<label>Target<select data-rule-field="target" data-index="${index}">
 					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>Whole device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Specific zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>Individual LED</option>
@@ -218,7 +218,7 @@ function render_rules() {
 		const rule = state.rules[Number(input.dataset.index)];
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
-		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);
+		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);\n\t\tif (field === "operator") render_rules();
 		if (field === "device_id" && input.value === "") rule.device_id = null;
 		if (field === "target") {
 			if (rule.target === "zone" && !Number.isInteger(rule.zone_id)) rule.zone_id = 0;
@@ -276,7 +276,7 @@ by_id("add-rule").addEventListener("click", async () => {
 	state.rules.push({
 		id: crypto.randomUUID(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
-		threshold: Number(by_id("rule-threshold").value), color: by_id("rule-color").value,
+		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
 		zone_id: Math.max(0, Number(by_id("rule-zone").value || 1) - 1),
 		led_id: Math.max(0, Number(by_id("rule-led").value || 1) - 1), priority: 100 - state.rules.length
@@ -288,6 +288,25 @@ by_id("automation-enabled").addEventListener("change", async event => {
 	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); by_id("rules-message").textContent = event.target.checked ? "Automation enabled." : "Automation paused."; }
 	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
 });
+by_id("rule-operator").addEventListener("change", () => by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value)));
+by_id("rules-list").addEventListener("change", event => {
+	if (event.target.dataset.ruleField === "operator") {
+		const card = event.target.closest(".rule-card");
+		card?.querySelector(".rule-range-field")?.classList.toggle("hidden", !["between", "outside"].includes(event.target.value));
+	}
+});
+const rule_presets = {
+	cpu: { name: "High CPU load", metric: "cpu.usage_percent", operator: ">=", threshold: 85, color: "#ff9b42" },
+	gpu: { name: "GPU temperature warning", metric: "gpu.temperature_celsius", operator: ">=", threshold: 75, color: "#ff5733" },
+	memory: { name: "High memory usage", metric: "memory.used_percent", operator: ">=", threshold: 85, color: "#c084fc" }
+};
+document.querySelectorAll(".rule-preset").forEach(button => button.addEventListener("click", async () => {
+	const preset = rule_presets[button.dataset.preset];
+	if (!preset) return;
+	state.rules.push({ id: crypto.randomUUID(), ...preset, enabled: true, target: "device", device_id: null, priority: 100 - state.rules.length });
+	render_rules();
+	await save_rules();
+}));
 by_id("rule-target").addEventListener("change", () => {
 	by_id("rule-zone-field").classList.toggle("hidden", by_id("rule-target").value !== "zone");
 	by_id("rule-led-field").classList.toggle("hidden", by_id("rule-target").value !== "led");
