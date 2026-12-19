@@ -78,6 +78,7 @@ export class RuleEngine {
 			await this.lighting_provider.apply(device.id, winner.color, winner);
 			this.last_applied = signature;
 		} catch (error) {
+			this.last_applied = null;
 			this.logger.warn(`Automation cycle skipped: ${error.message}`);
 		} finally {
 			this.running = false;
