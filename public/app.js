@@ -1,5 +1,5 @@
 const by_id = id => document.getElementById(id);
-const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [] };
+const state = { token: localStorage.getItem("haali_roshni_token") || "", devices: [], rules: [], device_signature: "" };\nconst lighting_key = "haali_roshni_lighting_v1";\nconst lighting_values = (() => { try { return JSON.parse(localStorage.getItem(lighting_key) || "{}"); } catch { return {}; } })();\nfunction remember_lighting(key, value) { lighting_values[key] = value; localStorage.setItem(lighting_key, JSON.stringify(lighting_values)); }\nfunction lighting_value(key) { return lighting_values[key] || "#a78bfa"; }
 
 async function api(path, options = {}) {
 	const headers = { ...(options.headers || {}) };
@@ -65,7 +65,7 @@ async function apply_lighting(path, payload, button, success_label = "Applied") 
 async function refresh_devices() {
 	const container = by_id("devices");
 	try {
-		const result = await api("/api/openrgb/devices"); state.devices = result.devices || [];
+		const result = await api("/api/openrgb/devices"); state.devices = result.devices || [];\n\t\tconst signature = JSON.stringify(state.devices.map(device => [device.id, device.name, device.leds.map(led => led.name), device.zones.map(zone => [zone.name, zone.leds_count])]));\n\t\tif (signature === state.device_signature && container.querySelector(".device-card")) return;\n\t\tstate.device_signature = signature;
 		if (!state.devices.length) {
 			container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB is not connected</h3><p>${escape_html(result.error || "No RGB devices were found.")} Start OpenRGB with its SDK server enabled on the desktop.</p></div><span class="tag pending">Offline</span></article>`;
 			return;
@@ -74,13 +74,13 @@ async function refresh_devices() {
 			const zones = device.zones.map((zone, zone_id) => `
 				<div class="lighting-row zone-control ${zone.leds_count ? "" : "unavailable"}">
 					<div class="lighting-label"><strong>${escape_html(zone.name)}</strong><span>${zone.leds_count} LEDs</span></div>
-					<input type="color" value="#a78bfa" data-zone-color="${zone_id}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
+					<input type="color" value="${lighting_value(`${device.id}:zone:${zone_id}`)}" data-zone-color="${zone_id}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
 					<button data-zone-id="${zone_id}" class="apply-zone" ${zone.leds_count ? "" : "disabled"}>Apply zone</button>
 				</div>`).join("");
 			const leds = device.leds.map((led, led_id) => `
 				<div class="led-control">
 					<span class="led-number">LED ${led_id + 1}</span>
-					<input type="color" value="#a78bfa" data-led-color="${led_id}" aria-label="Colour for LED ${led_id + 1}">
+					<input type="color" value="${lighting_value(`${device.id}:led:${led_id}`)}" data-led-color="${led_id}" aria-label="Colour for LED ${led_id + 1}">
 					<button class="apply-led secondary" data-led-id="${led_id}" aria-label="Apply colour to LED ${led_id + 1}">Apply</button>
 				</div>`).join("");
 			return `
@@ -88,7 +88,7 @@ async function refresh_devices() {
 					<div class="device-heading"><div><h3>${escape_html(device.display_name || device.name)}</h3><p>${escape_html(device.vendor)} · ${device.leds.length} LEDs · ${device.zones.length} zones</p></div><span class="tag online-tag">Connected</span></div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Whole device</strong><span>Set every LED to the same colour</span></div></div>
-						<div class="lighting-row"><input type="color" value="#a78bfa" id="device-color-${device.id}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
+						<div class="lighting-row"><input type="color" value="${lighting_value(`${device.id}:device`)}" id="device-color-${device.id}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
 					</div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Zones</strong><span>Change one lighting zone at a time</span></div></div>
@@ -100,7 +100,7 @@ async function refresh_devices() {
 					</div>
 				</article>`;
 		}).join("");
-		container.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
+		container.querySelectorAll("input[type=\"color\"]").forEach(input => input.addEventListener("input", () => { const card = input.closest(".device-card"); const device_id = Number(card.querySelector(".apply-color").dataset.deviceId); const key = input.id ? `${device_id}:device` : input.dataset.zoneColor !== undefined ? `${device_id}:zone:${input.dataset.zoneColor}` : `${device_id}:led:${input.dataset.ledColor}`; remember_lighting(key, input.value); }));\n\t\tcontainer.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
 			device_id: Number(button.dataset.deviceId), color: by_id(`device-color-${button.dataset.deviceId}`).value
 		}, button)));
 		container.querySelectorAll(".apply-zone").forEach(button => button.addEventListener("click", () => {
@@ -123,16 +123,90 @@ async function refresh_devices() {
 		container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB unavailable</h3><p>${escape_html(error.message)}</p></div><span class="tag pending">Offline</span></article>`;
 	}
 }
+function metric_label(metric) {
+	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage" })[metric] || metric;
+}
+function rule_summary(rule) {
+	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
+	const target = rule.target === "zone" ? `zone ${Number(rule.zone_id) + 1}` : rule.target === "led" ? `LED ${Number(rule.led_id) + 1}` : "whole device";
+	return `${metric_label(rule.metric)} ${operators[rule.operator] || rule.operator} ${rule.threshold} → ${target}`;
+}
+async function save_rules(show_message = true) {
+	try {
+		const result = await api("/api/automation/rules", { method: "PUT", body: JSON.stringify({ rules: state.rules }) });
+		state.rules = result.rules;
+		if (show_message) by_id("rules-message").textContent = "All rule changes saved.";
+		return true;
+	} catch (error) {
+		by_id("rules-message").textContent = `Save failed: ${error.message}`;
+		return false;
+	}
+}
 function render_rules() {
 	const list = by_id("rules-list");
-	list.innerHTML = state.rules.length ? state.rules.map((rule, index) => `<div class="rule-item"><span class="color-swatch" style="background:${rule.color}"></span><span>${escape_html(rule.metric)} ${escape_html(rule.operator)} ${rule.threshold}</span><strong>Priority ${rule.priority}</strong><button class="remove-rule secondary" data-index="${index}">Remove</button></div>`).join("") : '<p class="muted">No rules configured.</p>';
-	list.querySelectorAll(".remove-rule").forEach(button => button.addEventListener("click", () => { state.rules.splice(Number(button.dataset.index), 1); render_rules(); }));
+	list.innerHTML = state.rules.length ? state.rules.map((rule, index) => `
+		<article class="rule-card">
+			<div class="rule-card-top">
+				<label class="toggle"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}> <span>Enabled</span></label>
+				<strong>${escape_html(rule.name || `Rule ${index + 1}`)}</strong>
+				<span class="rule-priority">Priority ${rule.priority}</span>
+				<button class="secondary rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority">↑</button>
+				<button class="secondary rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority">↓</button>
+				<button class="secondary remove-rule" data-index="${index}">Remove</button>
+			</div>
+			<div class="rule-edit-grid">
+				<label>Name<input data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || "")}" maxlength="64"></label>
+				<label>Metric<select data-rule-field="metric" data-index="${index}">
+					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
+					<option value="memory.used_percent" ${rule.metric === "memory.used_percent" ? "selected" : ""}>Memory usage</option>
+					<option value="gpu.temperature_celsius" ${rule.metric === "gpu.temperature_celsius" ? "selected" : ""}>GPU temperature</option>
+					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>
+				</select></label>
+				<label>Condition<select data-rule-field="operator" data-index="${index}">
+					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option>
+				</select></label>
+				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label>
+				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
+				<label>Target<select data-rule-field="target" data-index="${index}">
+					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>Whole device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Specific zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>Individual LED</option>
+				</select></label>
+				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
+				<label class="rule-target-index ${rule.target === "zone" ? "" : "hidden"}">Zone number<input type="number" min="1" data-rule-field="zone_id" data-index="${index}" value="${Number(rule.zone_id || 0) + 1}"></label>
+				<label class="rule-target-index ${rule.target === "led" ? "" : "hidden"}">LED number<input type="number" min="1" data-rule-field="led_id" data-index="${index}" value="${Number(rule.led_id || 0) + 1}"></label>
+			</div>
+			<p class="muted rule-summary">${escape_html(rule_summary(rule))}</p>
+		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
+	list.querySelectorAll("[data-rule-field]").forEach(input => input.addEventListener("change", async () => {
+		const rule = state.rules[Number(input.dataset.index)];
+		const field = input.dataset.ruleField;
+		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);
+		if (field === "device_id" && input.value === "") rule.device_id = null;
+		if (field === "target") render_rules();
+		else {
+			const card = input.closest(".rule-card");
+			card.querySelector(".rule-summary").textContent = rule_summary(rule);
+		}
+		await save_rules(false);
+	}));
+	list.querySelectorAll(".remove-rule").forEach(button => button.addEventListener("click", async () => {
+		state.rules.splice(Number(button.dataset.index), 1);
+		state.rules.forEach((rule, index) => rule.priority = state.rules.length - index);
+		render_rules(); await save_rules();
+	}));
+	list.querySelectorAll(".rule-move").forEach(button => button.addEventListener("click", async () => {
+		const index = Number(button.dataset.index), next = index + Number(button.dataset.move);
+		if (next < 0 || next >= state.rules.length) return;
+		[state.rules[index], state.rules[next]] = [state.rules[next], state.rules[index]];
+		state.rules.forEach((rule, order) => rule.priority = state.rules.length - order);
+		render_rules(); await save_rules();
+	}));
 }
 async function load_rules() {
 	try {
 		const result = await api("/api/automation/rules"); state.rules = result.rules;
 		by_id("automation-enabled").checked = result.enabled; render_rules();
-	} catch {}
+	} catch (error) { by_id("rules-message").textContent = error.message; }
 }
 by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
@@ -142,17 +216,26 @@ by_id("login-form").addEventListener("submit", async event => {
 	} catch (error) { show_login(true, error.message); }
 });
 by_id("refresh-devices").addEventListener("click", refresh_devices);
-by_id("add-rule").addEventListener("click", () => {
-	state.rules.push({ id: crypto.randomUUID(), enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value, threshold: Number(by_id("rule-threshold").value), color: by_id("rule-color").value, priority: state.rules.length });
-	render_rules();
+by_id("add-rule").addEventListener("click", async () => {
+	const target = by_id("rule-target").value;
+	state.rules.push({
+		id: crypto.randomUUID(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
+		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
+		threshold: Number(by_id("rule-threshold").value), color: by_id("rule-color").value,
+		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
+		zone_id: Math.max(0, Number(by_id("rule-zone").value || 1) - 1),
+		led_id: Math.max(0, Number(by_id("rule-led").value || 1) - 1), priority: 100 - state.rules.length
+	});
+	render_rules(); await save_rules();
 });
-by_id("save-rules").addEventListener("click", async () => {
-	try { await api("/api/automation/rules", { method: "PUT", body: JSON.stringify({ rules: state.rules }) }); by_id("rules-message").textContent = "Rules saved."; }
-	catch (error) { by_id("rules-message").textContent = error.message; }
-});
+by_id("save-rules").addEventListener("click", () => save_rules());
 by_id("automation-enabled").addEventListener("change", async event => {
-	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); }
-	catch (error) { event.target.checked = false; by_id("rules-message").textContent = error.message; }
+	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); by_id("rules-message").textContent = event.target.checked ? "Automation enabled." : "Automation paused."; }
+	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
+});
+by_id("rule-target").addEventListener("change", () => {
+	by_id("rule-zone-field").classList.toggle("hidden", by_id("rule-target").value !== "zone");
+	by_id("rule-led-field").classList.toggle("hidden", by_id("rule-target").value !== "led");
 });
 async function initialize() {
 	try {
