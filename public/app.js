@@ -162,8 +162,9 @@ function metric_label(metric) {
 }
 function rule_summary(rule) {
 	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
+	const condition = rule.operator === "between" ? `between ${rule.threshold} and ${rule.threshold_max}` : rule.operator === "outside" ? `outside ${rule.threshold}–${rule.threshold_max}` : `${operators[rule.operator] || rule.operator} ${rule.threshold}`;
 	const target = rule.target === "zone" ? `zone ${Number(rule.zone_id) + 1}` : rule.target === "led" ? `LED ${Number(rule.led_id) + 1}` : "whole device";
-	return `${metric_label(rule.metric)} ${operators[rule.operator] || rule.operator} ${rule.threshold} → ${target}`;
+	return `${metric_label(rule.metric)} ${condition} → ${target}`;
 }
 let rules_save_queue = Promise.resolve();
 function save_rules(show_message = true) {
@@ -197,8 +198,11 @@ function render_rules() {
 				<label>Metric<select data-rule-field="metric" data-index="${index}">
 					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
 					<option value="memory.used_percent" ${rule.metric === "memory.used_percent" ? "selected" : ""}>Memory usage</option>
+					<option value="cpu.temperature_celsius" ${rule.metric === "cpu.temperature_celsius" ? "selected" : ""}>CPU temperature</option>
 					<option value="gpu.temperature_celsius" ${rule.metric === "gpu.temperature_celsius" ? "selected" : ""}>GPU temperature</option>
-					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>\n\t\t\t\t\t<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
+					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>
+					<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
+\t\t\t\t\t<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
 				</select></label>
 				<label>Condition<select data-rule-field="operator" data-index="${index}">
 					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option><option value="between" ${rule.operator === "between" ? "selected" : ""}>Between</option><option value="outside" ${rule.operator === "outside" ? "selected" : ""}>Outside range</option>
@@ -218,7 +222,8 @@ function render_rules() {
 		const rule = state.rules[Number(input.dataset.index)];
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
-		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);\n\t\tif (field === "operator") render_rules();
+		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);
+\t\tif (field === "operator") render_rules();
 		if (field === "device_id" && input.value === "") rule.device_id = null;
 		if (field === "target") {
 			if (rule.target === "zone" && !Number.isInteger(rule.zone_id)) rule.zone_id = 0;
