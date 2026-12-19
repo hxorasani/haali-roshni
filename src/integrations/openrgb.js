@@ -140,7 +140,7 @@ export class OpenRgb {
 			const request=Buffer.alloc(version?4:0);if(version)request.writeUInt32LE(version);
 			const frame=await connection.request(device_id,PACKET.controller_data,request),device=parse_device(device_id,frame.payload,version);
 			if(!device.leds.length)throw new Error("The selected device has no individually addressable LEDs.");
-			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length-4,0);payload.writeUInt16LE(device.leds.length,4);
+			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length,0);payload.writeUInt16LE(device.leds.length,4);
 			for(let i=0;i<device.leds.length;i++)packed.copy(payload,6+i*4);
 			connection.send(device_id,PACKET.update_leds,payload);
 			return {applied:true,device:device.name,led_count:device.leds.length,color};
