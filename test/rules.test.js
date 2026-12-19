@@ -102,6 +102,7 @@ test("restores the fallback colour when a rule stops matching", async () => {
 	cpu_usage = 20;
 	await engine.tick();
 	assert.deepEqual(applied.map(([, color, target]) => [color, target.target, target.led_id]), [
+		["#123456", "device", undefined],
 		["#ff0000", "led", 4],
 		["#123456", "led", 4]
 	]);
