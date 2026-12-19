@@ -79,7 +79,7 @@ automation_engine = new RuleEngine({
 	interval_ms: config.automation_interval_ms,
 	logger: console
 });
-automation_engine.lighting_provider.apply = (device_id, color) => openrgb.set_device_color(device_id, color);
+automation_engine.lighting_provider.apply = (device_id, color, rule) => rule.target === "zone" ? openrgb.set_zone_color(device_id, rule.zone_id, color) : rule.target === "led" ? openrgb.set_led_color(device_id, rule.led_id, color) : openrgb.set_device_color(device_id, color);
 
 async function save_automation_state() {
 	await mkdir(config.state_dir, { recursive: true });
