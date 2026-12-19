@@ -2,15 +2,19 @@
 
 A self-hosted hardware monitoring, RGB lighting control, and automation dashboard for Linux.
 
-## Current status
+## Features
 
-This is the initial runnable scaffold. It provides a small web dashboard, read-only system information, a health endpoint, and a systemd installer. Hardware sensors and OpenRGB control are intentionally provider placeholders for the next development step.
+- Live CPU usage, load averages, memory use, temperatures from Linux hwmon, and NVIDIA GPU telemetry from `nvidia-smi`.
+- OpenRGB SDK discovery and basic per-device colour control.
+- Simple threshold-based lighting rules with priority ordering.
+- Browser dashboard for use from another device on the LAN.
+- systemd installation that starts at boot, runs without a graphical login, and automatically restarts after failures.
 
 ## Requirements
 
 - Linux with systemd
 - Node.js 20 or newer
-- A network connection between the server and your browser
+- OpenRGB with its SDK server enabled for RGB control (optional; the dashboard and telemetry work without it)
 
 No npm dependencies are required.
 
@@ -20,10 +24,16 @@ No npm dependencies are required.
 node src/server.js
 ```
 
-Open http://127.0.0.1:8787. To make it reachable from another device on your LAN:
+Open http://127.0.0.1:8787. For LAN access:
 
 ```bash
 HOST=0.0.0.0 PORT=8787 node src/server.js
+```
+
+For local development, set a token if you want API authentication:
+
+```bash
+HAALI_ROSHNI_TOKEN='choose-a-long-random-token' HOST=0.0.0.0 node src/server.js
 ```
 
 ## Install as a system service
@@ -31,20 +41,17 @@ HOST=0.0.0.0 PORT=8787 node src/server.js
 From the repository directory:
 
 ```bash
+git pull origin main
 sudo bash scripts/install.sh
 ```
 
-The installer copies the application to `/opt/haali-roshni`, creates a dedicated unprivileged system account, installs a systemd unit, and enables it at boot. The service does not depend on a graphical login.
+The installer uses colourful status messages, checks prerequisites, creates a dedicated unprivileged service account, installs to `/opt/haali-roshni`, writes configuration to `/etc/default/haali-roshni`, and enables and starts one systemd service. The service starts automatically at boot and restarts if it exits unexpectedly. It does not require a desktop session.
 
-Find the server address with `hostname -I`, then open:
+The installer generates an access token on first install and prints it once. Keep it private. The browser asks for this token on first access and stores it in local browser storage. To rotate it, edit `HAALI_ROSHNI_TOKEN` in `/etc/default/haali-roshni` and restart the service.
 
-```text
-http://SERVER_IP:8787
-```
+Find the server address with `hostname -I`, then open `http://SERVER_IP:8787` on your laptop.
 
-Configuration is stored in `/etc/default/haali-roshni`. Defaults are `HOST=0.0.0.0` and `PORT=8787`.
-
-Manage the service:
+## Service management
 
 ```bash
 sudo systemctl status haali-roshni
@@ -52,24 +59,36 @@ sudo systemctl restart haali-roshni
 sudo journalctl -u haali-roshni -f
 ```
 
-Uninstall:
+## OpenRGB
+
+Haali Roshni connects to the OpenRGB SDK at `127.0.0.1:6742`. Start OpenRGB on the desktop with its SDK server enabled. The SDK server should remain bound to localhost; do not expose port 6742 to the LAN. The dashboard talks to OpenRGB from the desktop, so only port 8787 needs to be reachable from your laptop.
+
+OpenRGB is optional. If it is stopped or unavailable, telemetry and the rest of the dashboard continue working. Device refreshes and lighting actions report the connection error without stopping the web service.
+
+## Automation
+
+Rules can match CPU usage, memory usage, first NVIDIA GPU temperature, or first NVIDIA GPU utilization. A matching rule applies its colour to the first OpenRGB controller. Higher priority wins. Automation is disabled by default and only runs after explicitly enabling it in the dashboard.
+
+## Security
+
+- The installer creates a random access token and protects its configuration file with root ownership and group-readable permissions.
+- API endpoints require the token. The health and authentication-status endpoints are intentionally public.
+- The service runs as a dedicated unprivileged account with systemd sandboxing.
+- Keep the dashboard on a trusted LAN. Do not port-forward it to the public internet; use a VPN or authenticated reverse proxy for remote access.
+
+## Uninstall
 
 ```bash
 sudo bash scripts/uninstall.sh
 ```
 
-The uninstall script removes the application, service, and dedicated account. It asks before removing the configuration file.
+The uninstaller removes the application and systemd service but preserves configuration and state so a later reinstall can reuse them.
 
-## Security note
-
-The initial dashboard is read-only and has no login system. Only expose it on a trusted LAN for now. Do not forward its port to the internet. Authentication and authorization must be added before introducing actions that can change hardware state.
-
-## Planned architecture
+## Development layout
 
 - `src/server.js`: HTTP server and API routing
-- `src/providers/`: system and hardware data providers
-- `src/integrations/`: OpenRGB and other integrations
+- `src/providers/`: system telemetry providers
+- `src/integrations/`: OpenRGB SDK integration
+- `src/services/`: automation engine
 - `public/`: browser interface
-- `scripts/`: installation and maintenance helpers
-
-OpenRGB is not started, reconfigured, or controlled by this scaffold. The intended integration is its local SDK server, normally on `127.0.0.1:6742`.
+- `scripts/`: system installation and maintenance
