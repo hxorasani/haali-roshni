@@ -135,6 +135,7 @@ const server = http.createServer(async (request, response) => {
 				if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Intensity must be between 0 and 100.");
 				global_intensity = intensity;
 				openrgb.set_intensity(intensity);
+				automation_engine.last_applied = null;
 				await mkdir(config.state_dir, { recursive: true });
 				const temporary_file = `${settings_file}.tmp-${process.pid}`;
 				await writeFile(temporary_file, JSON.stringify({ intensity }, null, 2), { mode: 0o600 });
