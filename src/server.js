@@ -125,6 +125,20 @@ const server = http.createServer(async (request, response) => {
 				send_json(response, 200, await openrgb.set_device_color(device_id, String(body.color || "")));
 				return;
 			}
+			if (request.method === "POST" && pathname === "/api/openrgb/zone-color") {
+				const body = await read_json(request);
+				const device_id = Number(body.device_id), zone_id = Number(body.zone_id);
+				if (!Number.isInteger(device_id) || device_id < 0 || !Number.isInteger(zone_id) || zone_id < 0) throw new Error("A valid device_id and zone_id are required.");
+				send_json(response, 200, await openrgb.set_zone_color(device_id, zone_id, String(body.color || "")));
+				return;
+			}
+			if (request.method === "POST" && pathname === "/api/openrgb/led-color") {
+				const body = await read_json(request);
+				const device_id = Number(body.device_id), led_id = Number(body.led_id);
+				if (!Number.isInteger(device_id) || device_id < 0 || !Number.isInteger(led_id) || led_id < 0) throw new Error("A valid device_id and led_id are required.");
+				send_json(response, 200, await openrgb.set_led_color(device_id, led_id, String(body.color || "")));
+				return;
+			}
 			if (request.method === "GET" && pathname === "/api/automation/rules") {
 				send_json(response, 200, { enabled: automation_enabled, rules: automation_engine.get_rules() });
 				return;
