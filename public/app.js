@@ -202,7 +202,6 @@ function render_rules() {
 					<option value="gpu.temperature_celsius" ${rule.metric === "gpu.temperature_celsius" ? "selected" : ""}>GPU temperature</option>
 					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>
 					<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
-					<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
 				</select></label>
 				<label>Condition<select data-rule-field="operator" data-index="${index}">
 					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option><option value="between" ${rule.operator === "between" ? "selected" : ""}>Between</option><option value="outside" ${rule.operator === "outside" ? "selected" : ""}>Outside range</option>
