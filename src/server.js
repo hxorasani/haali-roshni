@@ -1,6 +1,6 @@
 import http from "node:http";
 import path from "node:path";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
 import { collect_system_metrics } from "./providers/system.js";
@@ -81,9 +81,16 @@ automation_engine = new RuleEngine({
 });
 automation_engine.lighting_provider.apply = (device_id, color, rule) => rule.target === "zone" ? openrgb.set_zone_color(device_id, rule.zone_id, color) : rule.target === "led" ? openrgb.set_led_color(device_id, rule.led_id, color) : openrgb.set_device_color(device_id, color);
 
-async function save_automation_state() {
-	await mkdir(config.state_dir, { recursive: true });
-	await writeFile(automation_state_file, JSON.stringify({ enabled: automation_enabled, rules: automation_engine.get_rules() }, null, 2), { mode: 0o600 });
+let automation_save_queue = Promise.resolve();
+function save_automation_state() {
+	const snapshot = JSON.stringify({ enabled: automation_enabled, rules: automation_engine.get_rules() }, null, 2);
+	automation_save_queue = automation_save_queue.then(async () => {
+		await mkdir(config.state_dir, { recursive: true });
+		const temporary_file = `${automation_state_file}.tmp-${process.pid}`;
+		await writeFile(temporary_file, snapshot, { mode: 0o600 });
+		await rename(temporary_file, automation_state_file);
+	});
+	return automation_save_queue;
 }
 try {
 	const saved_state = JSON.parse(await readFile(automation_state_file, "utf8"));
