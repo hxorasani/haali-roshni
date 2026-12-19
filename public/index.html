@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#10131a">
+	<title>Haali Roshni</title>
+	<link rel="stylesheet" href="/style.css">
+	<script src="/app.js" defer></script>
+</head>
+<body>
+	<div class="shell">
+		<header class="topbar">
+			<a class="brand" href="/">
+				<span class="brand-mark">HR</span>
+				<span><strong>Haali Roshni</strong><small>Hardware control centre</small></span>
+			</a>
+			<div class="service-state"><span class="status-dot" id="status-dot"></span><span id="service-status">Connecting</span></div>
+		</header>
+
+		<main>
+			<section class="intro">
+				<div>
+					<p class="eyebrow">LOCAL SYSTEM OVERVIEW</p>
+					<h1>Your hardware,<br><span>at a glance.</span></h1>
+					<p class="subtitle">A central place for system telemetry, lighting, and automation.</p>
+				</div>
+				<div class="intro-orb" aria-hidden="true"><span></span></div>
+			</section>
+
+			<section class="section-heading"><div><p class="eyebrow">OVERVIEW</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
+
+			<section class="cards">
+				<article class="panel metric"><div class="metric-label">HOST</div><div class="metric-value" id="hostname">—</div><div class="metric-note" id="platform">Detecting system</div></article>
+				<article class="panel metric"><div class="metric-label">PROCESSORS</div><div class="metric-value" id="cpu-count">—</div><div class="metric-note">Logical CPU threads</div></article>
+				<article class="panel metric"><div class="metric-label">MEMORY</div><div class="metric-value" id="memory-used">—</div><div class="meter"><span id="memory-meter"></span></div><div class="metric-note" id="memory-detail">Waiting for data</div></article>
+				<article class="panel metric"><div class="metric-label">SYSTEM LOAD</div><div class="metric-value" id="load-average">—</div><div class="metric-note">1 / 5 / 15 minute averages</div></article>
+			</section>
+
+			<section class="section-heading second-heading"><div><p class="eyebrow">INTEGRATIONS</p><h2>Connected services</h2></div></section>
+			<section class="integration-grid">
+				<article class="panel integration"><div class="integration-icon">◈</div><div><h3>OpenRGB</h3><p>RGB device integration is not configured yet.</p></div><span class="tag pending">Planned</span></article>
+				<article class="panel integration"><div class="integration-icon">⌁</div><div><h3>Hardware sensors</h3><p>Temperature and fan telemetry will be added through providers.</p></div><span class="tag pending">Planned</span></article>
+			</section>
+		</main>
+		<footer><span>HAALI ROSHNI <span class="footer-separator">/</span> 0.1.0</span><span>Local-first · Linux</span></footer>
+	</div>
+</body>
+</html>
