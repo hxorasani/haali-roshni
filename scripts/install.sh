@@ -82,12 +82,16 @@ EOF
 	chmod 0600 "$state_dir/initial-access-token"
 	warning "A new access token was generated."
 else
-	if ! grep -q '^HAALI_ROSHNI_STATE_DIR=' "$config_file"; then
-		printf '\nHAALI_ROSHNI_STATE_DIR=%s\n' "$state_dir" >> "$config_file"
-	fi
+	# Upgrade older installations while preserving any existing user settings.
+	grep -q '^HAALI_ROSHNI_TOKEN=' "$config_file" || printf '\nHAALI_ROSHNI_TOKEN=%s\n' "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')" >> "$config_file"
+	grep -q '^OPENRGB_HOST=' "$config_file" || printf '\nOPENRGB_HOST=127.0.0.1\n' >> "$config_file"
+	grep -q '^OPENRGB_PORT=' "$config_file" || printf '\nOPENRGB_PORT=6742\n' >> "$config_file"
+	grep -q '^METRICS_INTERVAL_MS=' "$config_file" || printf '\nMETRICS_INTERVAL_MS=3000\n' >> "$config_file"
+	grep -q '^AUTOMATION_INTERVAL_MS=' "$config_file" || printf '\nAUTOMATION_INTERVAL_MS=5000\n' >> "$config_file"
+	grep -q '^HAALI_ROSHNI_STATE_DIR=' "$config_file" || printf '\nHAALI_ROSHNI_STATE_DIR=%s\n' "$state_dir" >> "$config_file"
 	chown root:"$service_group" "$config_file"
 	chmod 0640 "$config_file"
-	success "Existing configuration preserved"
+	success "Existing configuration preserved and missing defaults added"
 fi
 
 step "Installing resilient systemd service"
