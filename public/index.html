@@ -32,6 +32,11 @@
 					<div class="intensity-copy"><strong>Brightness for all RGB output</strong><span>Scales device, zone, individual LED, and automation colours. Your original colour choices remain unchanged.</span></div>
 					<div class="intensity-slider"><span>Dim</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100"><span>Full</span></div>
 					<p id="intensity-status" class="muted" role="status">100% · Full brightness</p>
+					<div class="fallback-color-setting">
+						<div class="intensity-copy"><strong>Automation fallback colour</strong><span>Restored to a target when no automation rule controls it. Manual lighting on other targets is left unchanged.</span></div>
+						<label class="fallback-color-picker">Default colour<input id="fallback-color" type="color" value="#a78bfa"></label>
+						<p id="fallback-color-status" class="muted" role="status">Saved · Lavender</p>
+					</div>
 				</section>
 								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
 				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
