@@ -120,6 +120,18 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .rule-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; }
 .rule-edit-grid input, .rule-edit-grid select { width: 100%; }
 .rule-summary { margin: 10px 0 0; }
+
+.rule-test-panel { margin-top: 13px; padding: 13px; border: 1px solid #59468a80; border-radius: 9px; background: #211c2d; }
+.rule-test-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 11px; }
+.rule-test-heading strong { color: #e4d9ff; font-size: 11px; }
+.rule-test-heading span { color: var(--muted); font-size: 10px; }
+.rule-test-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
+.rule-test-controls label { display: grid; flex: 1 1 180px; gap: 5px; color: var(--muted); font-size: 10px; }
+.rule-test-controls input { width: 100%; min-width: 0; }
+.rule-test-controls button { min-height: 34px; }
+.rule-test-status { margin: 10px 0 0; }
+.rule-test-toggle { border-color: #65528e; background: #302744; color: #d9caff; }
+
 .rule-card .toggle { margin-right: 4px; }
 .rule-card .toggle input { accent-color: #a78bfa; }
 #rules-message { display: inline-block; margin-left: 10px; }
