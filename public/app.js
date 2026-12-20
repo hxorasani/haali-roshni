@@ -5,6 +5,7 @@ let color_preview_timer = null;
 let color_save_timer = null;
 let color_preview_sequence = 0;
 let picker_hsl = { h: 270, s: 90, l: 75, a: 100 };
+let new_rule_gradient_stops = [{ position: 0, color: "#ff5733ff" }];
 function hsl_to_hex(value) {
 	const h=value.h%360,s=value.s/100,l=value.l/100,c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;
 	const rgb=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
@@ -73,6 +74,22 @@ function schedule_color_preview(trigger,color) {
 				state.fallback_color=result.fallback_color;
 				update_fallback_intensity_label(result.fallback_intensity);
 				by_id("fallback-color-status").textContent="Saved";
+			} else if (trigger.dataset.ruleStop !== undefined) {
+				const rule = state.rules[Number(trigger.dataset.index)];
+				const stop = rule?.gradient_stops?.[Number(trigger.dataset.ruleStop)];
+				if (stop) {
+					stop.color = color.slice(0, 7).toLowerCase() + "ff";
+					const preview = trigger.closest(".gradient-editor")?.querySelector(".gradient-preview");
+					if (preview) preview.style.setProperty("--gradient", gradient_css(rule.gradient_stops));
+					if (color_save_timer) clearTimeout(color_save_timer);
+					color_save_timer = setTimeout(() => save_rules(false), 250);
+				}
+			} else if (trigger.dataset.newGradientStop !== undefined) {
+				const stop = new_rule_gradient_stops[Number(trigger.dataset.newGradientStop)];
+				if (stop) {
+					stop.color = color.slice(0, 7).toLowerCase() + "ff";
+					render_new_gradient_editor();
+				}
 			} else if(trigger.dataset.ruleField==="color") {
 				const rule=state.rules[Number(trigger.dataset.index)];
 				if(rule) {
@@ -479,6 +496,37 @@ function dynamic_range_editor(rule, index) {
 		'<div class="brightness-endpoints"><label><span>Brightness low</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_min" data-index="' + index + '" value="' + (rule.intensity_min ?? 10) + '"></label>' +
 		'<label><span>Brightness high</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="' + index + '" value="' + (rule.intensity_max ?? 100) + '"></label></div></div></div>';
 }
+function gradient_css(stops) {
+	const ordered = [...(stops || [])].sort((a, b) => a.position - b.position);
+	if (!ordered.length) return "linear-gradient(90deg,#ff5733 0%,#ff5733 100%)";
+	if (ordered.length === 1) return `linear-gradient(90deg,${ordered[0].color.slice(0, 7)} 0%,${ordered[0].color.slice(0, 7)} 100%)`;
+	return "linear-gradient(90deg," + ordered.map(stop => `${stop.color.slice(0, 7)} ${stop.position}%`).join(",") + ")";
+}
+function render_new_gradient_editor() {
+	const container = by_id("new-gradient-stops");
+	if (!container) return;
+	by_id("new-gradient-preview").style.setProperty("--gradient", gradient_css(new_rule_gradient_stops));
+	container.innerHTML = new_rule_gradient_stops.map((stop, index) => `
+		<div class="gradient-stop-row">
+			<button type="button" class="color-picker-trigger gradient-stop-color" data-color-picker data-new-gradient-stop="${index}" data-color="${stop.color}" style="--swatch:${stop.color.slice(0, 7)}" aria-label="Edit colour ${index + 1}"></button>
+			<label>Position <input type="number" min="0" max="100" step="1" value="${stop.position}" data-new-gradient-position="${index}"></label>
+			<button type="button" class="icon-button" data-remove-new-gradient-stop="${index}" ${new_rule_gradient_stops.length === 1 ? "disabled" : ""} aria-label="Remove colour">×</button>
+		</div>`).join("");
+}
+function render_gradient_editor(rule, index) {
+	const stops = rule.gradient_stops?.length ? rule.gradient_stops : [{ position: 0, color: rule.color || "#ff5733ff" }];
+	return `<div class="gradient-editor">
+		<strong>Rule colour</strong>
+		<div class="gradient-preview" style="--gradient:${gradient_css(stops)}"></div>
+		<div class="gradient-stops">${stops.map((stop, stop_index) => `
+			<div class="gradient-stop-row">
+				<button type="button" class="color-picker-trigger gradient-stop-color" data-color-picker data-rule-stop="${stop_index}" data-index="${index}" data-color="${stop.color}" style="--swatch:${stop.color.slice(0, 7)}" aria-label="Edit colour ${stop_index + 1}"></button>
+				<label>Position <input type="number" min="0" max="100" step="1" value="${stop.position}" data-gradient-position data-stop-index="${stop_index}" data-index="${index}"></label>
+				<button type="button" class="icon-button" data-remove-gradient-stop data-stop-index="${stop_index}" data-index="${index}" ${stops.length === 1 ? "disabled" : ""} aria-label="Remove colour">×</button>
+			</div>`).join("")}</div>
+		<button type="button" class="secondary gradient-add-stop" data-add-gradient-stop data-index="${index}">＋ Add colour</button>
+	</div>`;
+}
 function render_rules() {
 	const list = by_id("rules-list");
 	list.innerHTML = state.rules.length ? state.rules.map((rule, index) => `
@@ -486,7 +534,7 @@ function render_rules() {
 			<div class="rule-card-top">
 				<label class="toggle rule-enabled"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}><span class="sr-only">Enabled</span></label>
 				<input class="rule-name-input" aria-label="Rule name" data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || `Rule ${index + 1}`)}" maxlength="64">
-				<button type="button" class="rule-color-chip color-picker-trigger" aria-label="Rule colour" data-color-picker data-rule-field="color" data-index="${index}" data-color="${rule.color}" style="--swatch:${rule.color}"></button>
+				<span class="rule-color-chip" aria-label="Rule colour" style="--swatch:${rule.gradient_stops?.[0]?.color || rule.color}"></span>
 				<span class="rule-priority">#${index + 1}</span>
 				<button class="icon-button rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority" aria-label="Move rule up">↑</button>
 				<button class="icon-button rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority" aria-label="Move rule down">↓</button>
@@ -495,6 +543,7 @@ function render_rules() {
 			<p class="rule-summary">${escape_html(rule_summary(rule))}</p>
 			<details class="rule-details" data-persist-key="rule-edit-${escape_html(rule.id || index)}"><summary><span>Edit rule</span><span class="rule-details-hint">Condition · brightness · target</span></summary>
 			<div class="rule-edit-grid">
+				${render_gradient_editor(rule, index)}
 				<label>Metric<select data-rule-field="metric" data-index="${index}">
 					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
 					<option value="memory.used_percent" ${rule.metric === "memory.used_percent" ? "selected" : ""}>Memory usage</option>
@@ -527,6 +576,31 @@ function render_rules() {
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
 	restore_disclosures(list);
 	update_rules_preview();
+	list.querySelectorAll("[data-gradient-position]").forEach(input => input.addEventListener("change", async () => {
+		const rule = state.rules[Number(input.dataset.index)];
+		const stop = rule?.gradient_stops?.[Number(input.dataset.stopIndex)];
+		if (!stop) return;
+		stop.position = Math.max(0, Math.min(100, Number(input.value) || 0));
+		rule.gradient_stops.sort((a, b) => a.position - b.position);
+		render_rules();
+		await save_rules();
+	}));
+	list.querySelectorAll("[data-add-gradient-stop]").forEach(button => button.addEventListener("click", async () => {
+		const rule = state.rules[Number(button.dataset.index)];
+		if (!rule || rule.gradient_stops.length >= 12) return;
+		const ordered = [...rule.gradient_stops].sort((a, b) => a.position - b.position);
+		const position = ordered.length === 1 ? 100 : Math.round((ordered[ordered.length - 1].position + (ordered[ordered.length - 2]?.position ?? 0)) / 2);
+		rule.gradient_stops.push({ position, color: ordered[ordered.length - 1].color });
+		render_rules();
+		await save_rules();
+	}));
+	list.querySelectorAll("[data-remove-gradient-stop]").forEach(button => button.addEventListener("click", async () => {
+		const rule = state.rules[Number(button.dataset.index)];
+		if (!rule || rule.gradient_stops.length <= 1) return;
+		rule.gradient_stops.splice(Number(button.dataset.stopIndex), 1);
+		render_rules();
+		await save_rules();
+	}));
 	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("input", () => {
 		const index = Number(input.dataset.index), rule = state.rules[index];
 		const control = input.closest("[data-dual-range]");
@@ -865,12 +939,33 @@ by_id("refresh-devices").addEventListener("click", event => {
 	refresh_devices();
 });
 by_id("automation-enabled").addEventListener("click", event => event.stopPropagation());
+by_id("add-new-gradient-stop").addEventListener("click", () => {
+	if (new_rule_gradient_stops.length >= 12) return;
+	const ordered = [...new_rule_gradient_stops].sort((a, b) => a.position - b.position);
+	const position = ordered.length === 1 ? 100 : Math.round((ordered[ordered.length - 1].position + (ordered[ordered.length - 2]?.position ?? 0)) / 2);
+	new_rule_gradient_stops.push({ position, color: ordered[ordered.length - 1].color });
+	render_new_gradient_editor();
+});
+by_id("new-gradient-stops").addEventListener("change", event => {
+	const index = Number(event.target.dataset.newGradientPosition);
+	if (!Number.isInteger(index) || !new_rule_gradient_stops[index]) return;
+	new_rule_gradient_stops[index].position = Math.max(0, Math.min(100, Number(event.target.value) || 0));
+	new_rule_gradient_stops.sort((a, b) => a.position - b.position);
+	render_new_gradient_editor();
+});
+by_id("new-gradient-stops").addEventListener("click", event => {
+	const button = event.target.closest("[data-remove-new-gradient-stop]");
+	if (!button || new_rule_gradient_stops.length <= 1) return;
+	new_rule_gradient_stops.splice(Number(button.dataset.removeNewGradientStop), 1);
+	render_new_gradient_editor();
+});
+render_new_gradient_editor();
 by_id("add-rule").addEventListener("click", async () => {
 	const target = by_id("rule-target").value;
 	state.rules.push({
 		id: create_id(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
-		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").dataset.color,
+		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: new_rule_gradient_stops[0].color, gradient_stops: new_rule_gradient_stops.map(stop => ({ ...stop })),
 		intensity_mode: by_id("rule-intensity-mode").value,
 		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
 		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
@@ -883,6 +978,7 @@ by_id("add-rule").addEventListener("click", async () => {
 		led_ids: [...by_id("rule-led-options").querySelectorAll("input:checked")].map(input => Number(input.value)), led_id: Number(by_id("rule-led-options").querySelector("input:checked")?.value ?? -1), priority: 100 - state.rules.length
 	});
 	render_rules(); await save_rules();
+	new_rule_gradient_stops = [{ position: 0, color: "#ff5733ff" }]; render_new_gradient_editor();
 });
 by_id("save-rules").addEventListener("click", () => save_rules());
 by_id("automation-enabled").addEventListener("change", async event => {
