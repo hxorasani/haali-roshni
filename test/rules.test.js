@@ -271,3 +271,47 @@ test("supports a single-colour rule gradient and keeps legacy rules compatible",
 	assert.deepEqual(engine.get_rules()[0].gradient_stops, [{ position: 0, color: "#12abefff" }]);
 	assert.equal(engine.color_at_intensity(engine.get_rules()[0].gradient_stops, 80), "#12abefFF");
 });
+
+
+test("simulates a rule temporarily and restores fallback when the test stops", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 4, name: "Test device" }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_fallback_color("#123456");
+	engine.set_rules([{
+		id: "cpu-test", name: "CPU test", metric: "cpu.usage_percent", operator: ">=",
+		threshold: 80, color: "#ff0000", target: "device", fixed_intensity: 60
+	}]);
+	const result = await engine.test_rule("cpu-test", 90);
+	assert.equal(result.matched, true);
+	assert.equal(result.wins, true);
+	assert.equal(result.color, "#ff0000ff");
+	assert.equal(result.intensity, 60);
+	assert.equal(engine.test_active, true);
+	await engine.tick();
+	assert.equal(applied.length, 1);
+	await engine.stop_test();
+	assert.equal(engine.test_active, false);
+	assert.equal(applied.length, 2);
+	assert.equal(applied[1][1], "#123456");
+});
+
+test("does not apply a test colour when the simulated value misses the rule", async () => {
+	let applied = false;
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 4 }] })
+	});
+	engine.lighting_provider.apply = async () => { applied = true; };
+	engine.set_rules([{
+		id: "cpu-test", metric: "cpu.usage_percent", operator: ">=",
+		threshold: 80, color: "#ff0000"
+	}]);
+	const result = await engine.test_rule("cpu-test", 20);
+	assert.equal(result.matched, false);
+	assert.equal(applied, false);
+	assert.equal(engine.test_active, false);
+});
