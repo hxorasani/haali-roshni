@@ -128,6 +128,14 @@ try {
 automation_engine.set_automation_intensity(global_intensity);
 automation_engine.set_fallback_color(fallback_color);
 fallback_color = automation_engine.fallback_color;
+try {
+	const lighting_status = await automation_engine.refresh_lighting({ automation_enabled });
+	const cycle = lighting_status.last_cycle;
+	console.log(`[automation] startup lighting refresh: ${cycle.status} at ${cycle.stage}; ${cycle.devices.length} device(s)`);
+	if (cycle.error) console.error(`[automation] startup refresh failed: ${cycle.error}`);
+} catch (error) {
+	console.error(`[automation] startup lighting refresh failed: ${error.stack || error.message}`);
+}
 if (automation_enabled) automation_engine.start();
 
 const server = http.createServer(async (request, response) => {
