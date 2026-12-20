@@ -202,12 +202,11 @@ function refresh_create_target_fields() {
 	by_id("rule-led").innerHTML = led_select_options(device, zone_id);
 	by_id("rule-zone-field").classList.toggle("hidden", target === "device");
 	by_id("rule-led-field").classList.toggle("hidden", target !== "led");
-	by_id("rule-zone-field").querySelector("label");
-	by_id("rule-zone-field").classList.toggle("target-zone-visible", target !== "device");
+	
 }
 function saved_target_fields(rule, index) {
 	const device = rule_device(rule.device_id);
-	let zone_id = Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : -1;
+	let zone_id = rule.zone_id !== null && rule.zone_id !== undefined && Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : -1;
 	if (rule.target === "led" && zone_id < 0) zone_id = zone_for_led(device, rule.led_id);
 	if (zone_id < 0) zone_id = 0;
 	const zone_options = zone_select_options(device, zone_id);
@@ -224,7 +223,7 @@ function rule_summary(rule) {
 	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
 	const condition = rule.operator === "between" ? `between ${rule.threshold} and ${rule.threshold_max}` : rule.operator === "outside" ? `outside ${rule.threshold}–${rule.threshold_max}` : `${operators[rule.operator] || rule.operator} ${rule.threshold}`;
 	const device = rule_device(rule.device_id);
-	const zone_id = Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
+	const zone_id = rule.zone_id !== null && rule.zone_id !== undefined && Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
 	const zone_name = device?.zones?.[zone_id]?.name || `zone ${zone_id + 1}`;
 	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · LED ${Number(rule.led_id) + 1}` : "whole device";
 	return `${metric_label(rule.metric)} ${condition} → ${target}`;
@@ -285,10 +284,20 @@ function render_rules() {
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (field === "device_id" && input.value === "") rule.device_id = null;
+		if (field === "device_id") {
+			rule.zone_id = 0;
+			const device = rule_device(rule.device_id);
+			if (rule.target === "led") rule.led_id = zone_led_indices(device, 0)[0] ?? 0;
+		}
+		if (field === "zone_id" && rule.target === "led") {
+			const device = rule_device(rule.device_id);
+			rule.led_id = zone_led_indices(device, rule.zone_id)[0] ?? 0;
+		}
 		if (field === "target" && rule.target !== "device") {
 			const device = rule_device(rule.device_id);
-			if (!Number.isInteger(Number(rule.zone_id)) || Number(rule.zone_id) < 0) rule.zone_id = 0;
-			if (rule.target === "led" && zone_led_indices(device, rule.zone_id).length) rule.led_id = zone_led_indices(device, rule.zone_id)[0];
+			if (rule.zone_id === null || rule.zone_id === undefined || !Number.isInteger(Number(rule.zone_id))) rule.zone_id = rule.target === "led" ? zone_for_led(device, rule.led_id) : 0;
+			if (rule.zone_id < 0) rule.zone_id = 0;
+			if (rule.target === "led" && !zone_led_indices(device, rule.zone_id).includes(Number(rule.led_id))) rule.led_id = zone_led_indices(device, rule.zone_id)[0] ?? 0;
 		}
 		if (["target", "device_id", "zone_id"].includes(field)) render_rules();
 		else {
@@ -421,6 +430,7 @@ async function initialize() {
 		if (auth.required && !state.token) { show_login(true); set_status(false, "Authentication required"); return; }
 		await api("/api/metrics"); show_login(false); set_status(true);
 		await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
+		refresh_create_target_fields();
 		setInterval(refresh_metrics, 3000); setInterval(refresh_devices, 30000);
 	} catch (error) {
 		if (error.message.includes("Authentication")) show_login(true);
