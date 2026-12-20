@@ -135,7 +135,8 @@ export class RuleEngine {
 	}
 
 	apply_fallback(device_id, target) {
-		return this.lighting_provider.apply(device_id, this.fallback_color.slice(0, 7), target, this.fallback_intensity);
+		const intensity = Math.round(this.fallback_intensity * this.automation_intensity / 100);
+		return this.lighting_provider.apply(device_id, this.fallback_color.slice(0, 7), target, intensity);
 	}
 
 	resolve(metrics) {
