@@ -44,13 +44,20 @@
 </div></details>
 				<details class="global-section" data-persist-key="section-global-lighting" open><summary><span><strong>Global lighting</strong><small>Master brightness and fallback colour</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div><strong id="intensity-value">100%</strong></section>
 				<section class="panel intensity-panel">
-					<div class="intensity-copy"><strong>Brightness for all RGB output</strong><span>Scales device, zone, individual LED, and automation colours. Your original colour choices remain unchanged.</span></div>
-					<div class="intensity-slider"><span>Dim</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100"><span>Full</span></div>
-					<p id="intensity-status" class="muted" role="status">100% · Full brightness</p>
+					<div class="master-intensity-heading">
+						<div class="intensity-copy"><strong>Master brightness</strong><span>Sets the output level for every RGB colour, without changing your saved colours or automation rules.</span></div>
+						<div class="intensity-readout"><strong id="intensity-value">100%</strong><span>OUTPUT LEVEL</span></div>
+					</div>
+					<div class="intensity-control">
+						<div class="intensity-slider"><span>OFF</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100" aria-label="Master RGB brightness"><span>MAX</span></div>
+						<div class="intensity-presets" role="group" aria-label="Brightness presets">
+							<button type="button" data-intensity-preset="0">Off</button><button type="button" data-intensity-preset="25">25%</button><button type="button" data-intensity-preset="50">50%</button><button type="button" data-intensity-preset="75">75%</button><button type="button" data-intensity-preset="100">100%</button>
+						</div>
+						<p id="intensity-status" class="muted" role="status">Full brightness</p>
+					</div>
 					<div class="fallback-color-setting">
-						<div class="intensity-copy"><strong>Automation fallback colour</strong><span>Sets the default colour across RGB devices while automation is enabled. Matching rules temporarily override their selected targets.</span></div>
-						<label class="fallback-color-picker">Default colour<button type="button" id="fallback-color" class="color-picker-trigger" data-color-picker data-color="#a78bfaFF" style="--swatch:#a78bfa" aria-label="Choose fallback colour"></button></label>
-						<p id="fallback-color-status" class="muted" role="status">Saved · Lavender</p>
+						<div class="fallback-color-info"><strong>Fallback colour</strong><span>Default colour used by automation on all devices. A matching rule temporarily overrides its target, then the fallback returns.</span></div>
+						<div class="fallback-color-choice"><button type="button" id="fallback-color" class="color-picker-trigger" data-color-picker data-color="#a78bfaFF" style="--swatch:#a78bfa" aria-label="Choose fallback colour"></button><span id="fallback-color-status" class="muted" role="status">Saved · Lavender</span></div>
 					</div>
 				</section>
 </div></details>
