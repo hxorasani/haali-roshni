@@ -40,11 +40,12 @@ export class RuleEngine {
 				? threshold_max
 				: ["<", "<="].includes(operator) ? threshold : metric_limits.max;
 			if (default_max <= default_min) default_min = metric_limits.min, default_max = metric_limits.max;
+			const intensity_range_custom = rule.intensity_range_custom === true;
 			const requested_intensity_min = Number(rule.intensity_min_value ?? default_min);
 			const requested_intensity_max = Number(rule.intensity_max_value ?? default_max);
-			let intensity_min_value = Number.isFinite(requested_intensity_min)
+			let intensity_min_value = intensity_range_custom && Number.isFinite(requested_intensity_min)
 				? Math.max(metric_limits.min, Math.min(metric_limits.max, requested_intensity_min)) : default_min;
-			let intensity_max_value = Number.isFinite(requested_intensity_max)
+			let intensity_max_value = intensity_range_custom && Number.isFinite(requested_intensity_max)
 				? Math.max(metric_limits.min, Math.min(metric_limits.max, requested_intensity_max)) : default_max;
 			if (intensity_max_value <= intensity_min_value) {
 				intensity_min_value = default_min;
@@ -62,7 +63,7 @@ export class RuleEngine {
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
 				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color}`,
-				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_min, intensity_max, fixed_intensity
+				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_range_custom, intensity_min, intensity_max, fixed_intensity
 			};
 		});
 	}
