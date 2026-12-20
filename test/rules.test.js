@@ -390,9 +390,9 @@ test("queues a new automation cycle when settings change during a running cycle"
 	}]);
 	const first = engine.tick();
 	engine.set_automation_intensity(30);
+	const queued = engine.tick();
 	release_metrics();
-	await first;
-	await new Promise(resolve => setImmediate(resolve));
+	await Promise.all([first, queued]);
 	assert.ok(applied.some(args => args[3] === 30));
 });
 
