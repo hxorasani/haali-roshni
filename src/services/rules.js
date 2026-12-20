@@ -44,6 +44,18 @@ export class RuleEngine {
 			const metric_limits = METRIC_LIMITS[metric] || { min: 0, max: 100 };
 			const in_metric_range = value => Number.isFinite(value) && value >= metric_limits.min && value <= metric_limits.max;
 			const color = /^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
+			const raw_stops = Array.isArray(rule.gradient_stops) ? rule.gradient_stops : [];
+			if (raw_stops.length > 12) throw new Error(`Rule ${index + 1} can have at most 12 colour stops.`);
+			const gradient_stops = raw_stops.map(stop => {
+				const stop_color = String(stop?.color || "").replace(/^#/, "");
+				const position = Number(stop?.position);
+				if (!/^([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.test(stop_color) || !Number.isFinite(position) || position < 0 || position > 100) {
+					throw new Error(`Rule ${index + 1} has an invalid gradient stop.`);
+				}
+				return { position, color: `#${stop_color.slice(0, 6).toLowerCase()}ff` };
+			}).sort((a, b) => a.position - b.position);
+			if (!gradient_stops.length && color) gradient_stops.push({ position: 0, color: `#${color.length === 6 ? color + "ff" : color.slice(0, 6)}` });
+			if (!gradient_stops.length) throw new Error(`Rule ${index + 1} needs at least one colour.`);
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
 			const zone_id = rule.zone_id === null || rule.zone_id === undefined || rule.zone_id === "" ? null : Number(rule.zone_id);
@@ -77,13 +89,26 @@ export class RuleEngine {
 				id: String(rule.id || index + 1).slice(0, 48),
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
-				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color.length === 6 ? color + "ff" : color}`,
+				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: gradient_stops[0]?.color || `#${color.length === 6 ? color + "ff" : color}`, gradient_stops,
 				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_range_custom, intensity_min, intensity_max, fixed_intensity
 			};
 		});
 	}
 
-	get_rules() { return this.rules.map(rule => ({ ...rule })); }
+	get_rules() { return this.rules.map(rule => ({ ...rule, gradient_stops: rule.gradient_stops.map(stop => ({ ...stop })) })); }
+
+	color_at_intensity(stops, intensity) {
+		const ordered = [...(stops || [])].sort((a, b) => a.position - b.position);
+		if (!ordered.length) return "#ffffff";
+		if (ordered.length === 1 || intensity <= ordered[0].position) return ordered[0].color;
+		if (intensity >= ordered[ordered.length - 1].position) return ordered[ordered.length - 1].color;
+		const upper_index = ordered.findIndex(stop => stop.position >= intensity);
+		const lower = ordered[upper_index - 1], upper = ordered[upper_index];
+		const ratio = (intensity - lower.position) / (upper.position - lower.position);
+		const lower_rgb = [0, 2, 4].map(index => parseInt(lower.color.slice(index + 1, index + 3), 16));
+		const upper_rgb = [0, 2, 4].map(index => parseInt(upper.color.slice(index + 1, index + 3), 16));
+		return "#" + lower_rgb.map((value, index) => Math.round(value + (upper_rgb[index] - value) * ratio).toString(16).padStart(2, "0")).join("") + "ff";
+	}
 
 	set_fallback_color(color) {
 		if (!/^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color || "")) throw new Error("Fallback colour must be a six- or eight-digit hex colour.");
@@ -177,7 +202,8 @@ export class RuleEngine {
 				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
 				: winner.fixed_intensity;
 			const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
-			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, winner.color, intensity].join(":");
+			const output_color = this.color_at_intensity(winner.gradient_stops, rule_intensity);
+			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, output_color, intensity].join(":");
 			if (signature === this.last_applied) return;
 			if (this.active_application) {
 				const previous = this.active_application;
@@ -186,7 +212,7 @@ export class RuleEngine {
 					this.active_application = null;
 				}
 			}
-			await this.lighting_provider.apply(device.id, rgba_to_rgb(winner.color), winner, intensity);
+			await this.lighting_provider.apply(device.id, rgba_to_rgb(output_color), winner, intensity);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
 			this.last_applied = signature;
 		} catch (error) {
