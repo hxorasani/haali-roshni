@@ -122,7 +122,7 @@ export class RuleEngine {
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 			const intensity = winner.intensity_mode === "dynamic"
 				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
-				: null;
+				: winner.fixed_intensity;
 			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, winner.color, intensity].join(":");
 			if (signature === this.last_applied) return;
 			if (this.active_application) {
