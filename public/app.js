@@ -280,15 +280,17 @@ function render_rules() {
 	list.innerHTML = state.rules.length ? state.rules.map((rule, index) => `
 		<article class="rule-card">
 			<div class="rule-card-top">
-				<label class="toggle"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}> <span>Enabled</span></label>
-				<strong>${escape_html(rule.name || `Rule ${index + 1}`)}</strong>
-				<span class="rule-priority">Priority ${rule.priority}</span>
-				<button class="secondary rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority">↑</button>
-				<button class="secondary rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority">↓</button>
-				<button class="secondary remove-rule" data-index="${index}">Remove</button>
+				<label class="toggle rule-enabled"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}><span class="sr-only">Enabled</span></label>
+				<input class="rule-name-input" aria-label="Rule name" data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || `Rule ${index + 1}`)}" maxlength="64">
+				<input class="rule-color-chip" aria-label="Rule colour" type="color" data-rule-field="color" data-index="${index}" value="${rule.color}">
+				<span class="rule-priority">#${index + 1}</span>
+				<button class="icon-button rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority" aria-label="Move rule up">↑</button>
+				<button class="icon-button rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority" aria-label="Move rule down">↓</button>
+				<button class="icon-button remove-rule" data-index="${index}" title="Remove rule" aria-label="Remove rule">×</button>
 			</div>
+			<p class="rule-summary">${escape_html(rule_summary(rule))}</p>
+			<details class="rule-details"><summary><span>Edit rule</span><span class="rule-details-hint">Condition · brightness · target</span></summary>
 			<div class="rule-edit-grid">
-				<label>Name<input data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || "")}" maxlength="64"></label>
 				<label>Metric<select data-rule-field="metric" data-index="${index}">
 					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
 					<option value="memory.used_percent" ${rule.metric === "memory.used_percent" ? "selected" : ""}>Memory usage</option>
@@ -301,7 +303,6 @@ function render_rules() {
 					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option><option value="between" ${rule.operator === "between" ? "selected" : ""}>Between</option><option value="outside" ${rule.operator === "outside" ? "selected" : ""}>Outside range</option>
 				</select></label>
 				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
-				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
 				<label>Intensity mode<select data-rule-field="intensity_mode" data-index="${index}"><option value="fixed" ${rule.intensity_mode !== "dynamic" ? "selected" : ""}>Fixed brightness</option><option value="dynamic" ${rule.intensity_mode === "dynamic" ? "selected" : ""}>Dynamic brightness</option></select></label>
 				${rule.intensity_mode !== "dynamic" ? `<label>Fixed brightness (%)<input type="number" min="0" max="100" data-rule-field="fixed_intensity" data-index="${index}" value="${rule.fixed_intensity ?? 100}"></label>` : ""}
 				${rule.intensity_mode === "dynamic" ? (() => {
@@ -321,7 +322,7 @@ function render_rules() {
 				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
 				${saved_target_fields(rule, index)}
 			</div>
-			<p class="muted rule-summary">${escape_html(rule_summary(rule))}</p>
+			</div></details>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
 	list.querySelectorAll("[data-rule-field]").forEach(input => input.addEventListener("change", async () => {
 		const rule = state.rules[Number(input.dataset.index)];
