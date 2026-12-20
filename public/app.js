@@ -743,7 +743,6 @@ by_id("login-form").addEventListener("submit", async event => {
 		await api("/api/metrics"); localStorage.setItem("haali_roshni_token", state.token);
 		show_login(false); set_status(true); await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
 		refresh_create_target_fields();
-		refresh_create_target_fields();
 	} catch (error) { show_login(true, error.message); }
 });
 let intensity_timer = null;
