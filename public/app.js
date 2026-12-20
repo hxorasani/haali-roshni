@@ -623,7 +623,7 @@ function save_dashboard_order() {
 	try { localStorage.setItem(dashboard_order_key, JSON.stringify(layout)); } catch {}
 }
 function attach_dashboard_drag(section) {
-	section.draggable = true;
+	section.draggable = false;
 	section.addEventListener("dragstart", event => {
 		if (!event.target.closest(".section-drag-handle")) { event.preventDefault(); return; }
 		dashboard_dragged_section = section;
@@ -654,6 +654,7 @@ function attach_dashboard_drag(section) {
 	if (summary && !summary.querySelector(".section-drag-handle")) {
 		const handle = document.createElement("span");
 		handle.className = "section-drag-handle";
+		handle.draggable = true;
 		handle.textContent = "⠿";
 		handle.title = "Drag to move section";
 		handle.setAttribute("aria-hidden", "true");
