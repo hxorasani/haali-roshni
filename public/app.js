@@ -226,7 +226,7 @@ function rule_summary(rule) {
 	const zone_id = rule.zone_id !== null && rule.zone_id !== undefined && Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
 	const zone_name = device?.zones?.[zone_id]?.name || `zone ${zone_id + 1}`;
 	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · LED ${Number(rule.led_id) + 1}` : "whole device";
-	return `${metric_label(rule.metric)} ${condition} → ${target}`;
+	return `${metric_label(rule.metric)} ${condition} → ${target}${rule.intensity_mode === "dynamic" ? ` · ${rule.intensity_min_value ?? rule.threshold}–${rule.intensity_max_value ?? rule.threshold_max} maps to ${rule.intensity_min ?? 10}–${rule.intensity_max ?? 100}% brightness` : ""}`;
 }
 let rules_save_queue = Promise.resolve();
 function save_rules(show_message = true) {
@@ -270,6 +270,11 @@ function render_rules() {
 				</select></label>
 				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
 				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
+				<label>Intensity mode<select data-rule-field="intensity_mode" data-index="${index}"><option value="fixed" ${rule.intensity_mode !== "dynamic" ? "selected" : ""}>Fixed brightness</option><option value="dynamic" ${rule.intensity_mode === "dynamic" ? "selected" : ""}>Dynamic brightness</option></select></label>
+				${rule.intensity_mode === "dynamic" ? `<label>Metric minimum<input type="number" data-rule-field="intensity_min_value" data-index="${index}" value="${rule.intensity_min_value ?? rule.threshold}" step="any"></label>
+				<label>Metric maximum<input type="number" data-rule-field="intensity_max_value" data-index="${index}" value="${rule.intensity_max_value ?? (rule.threshold_max ?? 100)}" step="any"></label>
+				<label>Brightness at minimum (%)<input type="number" min="0" max="100" data-rule-field="intensity_min" data-index="${index}" value="${rule.intensity_min ?? 10}"></label>
+				<label>Brightness at maximum (%)<input type="number" min="0" max="100" data-rule-field="intensity_max" data-index="${index}" value="${rule.intensity_max ?? 100}"></label>` : ""}
 				<label>Target<select data-rule-field="target" data-index="${index}">
 					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>All LEDs on device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Entire zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>One LED in a zone</option>
 				</select></label>
@@ -299,7 +304,7 @@ function render_rules() {
 			if (rule.zone_id < 0) rule.zone_id = 0;
 			if (rule.target === "led" && !zone_led_indices(device, rule.zone_id).includes(Number(rule.led_id))) rule.led_id = zone_led_indices(device, rule.zone_id)[0] ?? 0;
 		}
-		if (["target", "device_id", "zone_id"].includes(field)) render_rules();
+		if (["target", "device_id", "zone_id", "intensity_mode"].includes(field)) render_rules();
 		else {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
@@ -391,6 +396,11 @@ by_id("add-rule").addEventListener("click", async () => {
 		id: create_id(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
 		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
+		intensity_mode: by_id("rule-intensity-mode").value,
+		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
+		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
+		intensity_min: Number(by_id("rule-intensity-min").value),
+		intensity_max: Number(by_id("rule-intensity-max").value),
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
 		zone_id: Math.max(0, Number(by_id("rule-zone").value || 0)),
 		led_id: Math.max(0, Number(by_id("rule-led").value || 0)), priority: 100 - state.rules.length
@@ -403,6 +413,7 @@ by_id("automation-enabled").addEventListener("change", async event => {
 	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
 });
 by_id("rule-operator").addEventListener("change", () => by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value)));
+by_id("rule-intensity-mode").addEventListener("change", () => by_id("rule-dynamic-fields").classList.toggle("hidden", by_id("rule-intensity-mode").value !== "dynamic"));
 by_id("rules-list").addEventListener("change", event => {
 	if (event.target.dataset.ruleField === "operator") {
 		const card = event.target.closest(".rule-card");
