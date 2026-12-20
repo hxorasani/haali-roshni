@@ -466,7 +466,8 @@ by_id("add-rule").addEventListener("click", async () => {
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
 		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
 		intensity_mode: by_id("rule-intensity-mode").value,
-		...(() => { const range = metric_range(by_id("rule-metric").value, by_id("rule-operator").value, Number(by_id("rule-threshold").value), Number(by_id("rule-threshold-max").value)); return { intensity_min_value: range.minimum, intensity_max_value: range.maximum }; })(),
+		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
+		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
 		intensity_min: Number(by_id("rule-intensity-min").value),
 		intensity_max: Number(by_id("rule-intensity-max").value),
 		fixed_intensity: Number(by_id("rule-fixed-intensity").value),
@@ -496,6 +497,9 @@ function update_create_metric_limits() {
 		max_input.min = Math.max(limits.min, Number(threshold.value) + limits.step);
 		if (Number(max_input.value) <= Number(threshold.value)) max_input.value = Math.min(limits.max, Number(threshold.value) + limits.step);
 	}
+	const range = metric_range(metric, by_id("rule-operator").value, Number(threshold.value), Number(by_id("rule-threshold-max").value));
+	by_id("rule-intensity-min-value").value = range.minimum;
+	by_id("rule-intensity-max-value").value = range.maximum;
 }
 by_id("rule-operator").addEventListener("change", () => {
 	by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value));
