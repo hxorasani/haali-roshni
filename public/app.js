@@ -339,8 +339,7 @@ function render_rules() {
 		const bounds = metric_limits[rule.metric];
 		control.style.setProperty("--range-start", ((minimum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
 		control.style.setProperty("--range-end", ((maximum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
-		if (input.dataset.rangeEndpoint === "min") rule.intensity_min_value = minimum; else rule.intensity_max_value = maximum;
-		rule.intensity_range_custom = true;
+		rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
 		const card = input.closest(".rule-card");
 		const summary = card.querySelector(".rule-summary");
 		if (summary) summary.textContent = rule_summary(rule);
