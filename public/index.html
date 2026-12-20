@@ -18,16 +18,18 @@
 			<section class="intro"><div><p class="eyebrow">LOCAL SYSTEM OVERVIEW</p><h1>Your hardware,<br><span>at a glance.</span></h1><p class="subtitle">Live system telemetry, lighting controls, and automation.</p></div><div class="intro-orb" aria-hidden="true"><span></span></div></section>
 			<section id="login-panel" class="panel login-panel hidden"><div><p class="eyebrow">SECURE ACCESS</p><h2>Connect to your server</h2><p class="muted">Enter the access token printed during installation.</p></div><form id="login-form"><input id="access-token" type="password" autocomplete="current-password" placeholder="Access token" required><button type="submit">Connect</button><p id="login-error" class="error"></p></form></section>
 			<div id="dashboard">
-				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
+<details class="global-section" data-persist-key="section-system" open><summary><span><strong>System status</strong><small>Live CPU, memory, GPU and host information</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
 				<section class="cards">
 					<article class="panel metric"><div class="metric-label">CPU LOAD</div><div class="metric-value" id="cpu-usage">—</div><div class="metric-note" id="cpu-detail">Waiting for data</div><div class="meter"><span id="cpu-meter"></span></div></article>
 					<article class="panel metric"><div class="metric-label">MEMORY USED</div><div class="metric-value" id="memory-used">—</div><div class="metric-note" id="memory-detail">Waiting for data</div><div class="meter"><span id="memory-meter"></span></div></article>
 					<article class="panel metric"><div class="metric-label">GPU</div><div class="metric-value" id="gpu-usage">—</div><div class="metric-note" id="gpu-detail">No NVIDIA GPU data</div><div class="meter"><span id="gpu-meter"></span></div></article>
 					<article class="panel metric"><div class="metric-label">HOST</div><div class="metric-value" id="hostname">—</div><div class="metric-note" id="host-detail">Detecting system</div></article>
 				</section>
-				<section class="section-heading second-heading"><div><p class="eyebrow">HARDWARE SENSORS</p><h2>Temperatures</h2></div></section>
+</div></details>
+				<details class="global-section" data-persist-key="section-sensors" open><summary><span><strong>Temperatures</strong></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">HARDWARE SENSORS</p><h2>Temperatures</h2></div></section>
 				<section class="panel sensor-panel" id="temperatures"><p class="muted">Waiting for sensor data…</p></section>
-				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div><strong id="intensity-value">100%</strong></section>
+</div></details>
+				<details class="global-section" data-persist-key="section-global-lighting" open><summary><span><strong>Global lighting</strong><small>Master brightness and fallback colour</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div><strong id="intensity-value">100%</strong></section>
 				<section class="panel intensity-panel">
 					<div class="intensity-copy"><strong>Brightness for all RGB output</strong><span>Scales device, zone, individual LED, and automation colours. Your original colour choices remain unchanged.</span></div>
 					<div class="intensity-slider"><span>Dim</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100"><span>Full</span></div>
@@ -38,9 +40,11 @@
 						<p id="fallback-color-status" class="muted" role="status">Saved · Lavender</p>
 					</div>
 				</section>
-								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
+</div></details>
+				<details class="global-section" data-persist-key="section-devices" open><summary><span><strong>OpenRGB devices</strong><small>Device, zone and LED controls</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
 				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
-				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
+</div></details>
+				<details class="global-section" data-persist-key="section-automation" open><summary><span><strong>Status lighting rules</strong><small>Automatic lighting based on system metrics</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
 				<section class="panel rules-panel">
 					<p class="muted">Create rules such as “when GPU temperature reaches 75°C, turn a selected zone orange”. Changes save automatically. Higher priority rules win. Automation is off by default.</p>
 					<details class="rule-creator">
@@ -77,7 +81,8 @@
 					<div id="rules-list" class="rules-list"><p class="muted">No saved rules yet. Create one above or choose a quick-start rule.</p></div>
 					<button id="save-rules" class="secondary">Save all changes</button><span id="rules-message" class="muted" role="status">Changes are saved automatically.</span>
 				</section>
-			</div>
+</div></details>
+							</div>
 		</main>
 		<footer><span>HAALI ROSHNI <span class="footer-separator">/</span> 0.2.1</span><span>Local-first · Linux</span></footer>
 	</div>
