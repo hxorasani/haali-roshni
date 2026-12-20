@@ -235,3 +235,5 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 @media (max-width: 600px) {
 	.range-endpoints, .brightness-endpoints { grid-template-columns: 1fr 1fr; }
 }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
