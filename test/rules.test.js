@@ -384,6 +384,10 @@ test("queues a new automation cycle when settings change during a running cycle"
 		lighting_provider: async () => ({ devices: [{ id: 9, name: "Board" }] })
 	});
 	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	engine.set_rules([{
+		metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+		color: "#ff0000", fixed_intensity: 100
+	}]);
 	const first = engine.tick();
 	engine.set_automation_intensity(30);
 	release_metrics();
