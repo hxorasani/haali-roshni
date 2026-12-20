@@ -18,7 +18,9 @@ export class RuleEngine {
 		this.timer = null;
 		this.running = false;
 		this.last_applied = null;
-		this.fallback_color = "#a78bfa";
+		this.fallback_color = "#a78bfaFF";
+		this.fallback_intensity = 100;
+		this.automation_intensity = 100;
 		this.active_application = null;
 		this.fallback_devices = new Map();
 	}
@@ -78,9 +80,23 @@ export class RuleEngine {
 
 	set_fallback_color(color) {
 		if (!/^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color || "")) throw new Error("Fallback colour must be a six- or eight-digit hex colour.");
-		const value = color.replace(/^#/, "");
-		this.fallback_color = `#${value.length === 6 ? value + "ff" : value}`;
+		const value = color.replace(/^#/, "").toLowerCase();
+		const normalized = value.length === 6 ? value + "ff" : value;
+		this.fallback_color = `#${normalized}`;
+		this.fallback_intensity = Math.round(parseInt(normalized.slice(6, 8), 16) / 255 * 100);
+		this.fallback_devices.clear();
 		this.last_applied = null;
+	}
+
+	set_automation_intensity(value) {
+		const intensity = Number(value);
+		if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Automation intensity must be between 0 and 100.");
+		this.automation_intensity = intensity;
+		this.last_applied = null;
+	}
+
+	apply_fallback(device_id, target) {
+		return this.lighting_provider.apply(device_id, this.fallback_color.slice(0, 7), target, this.fallback_intensity);
 	}
 
 	resolve(metrics) {
@@ -124,9 +140,10 @@ export class RuleEngine {
 			}
 			let fallback_changed = false;
 			for (const device of devices) {
-				if (this.fallback_devices.get(device.id) === this.fallback_color) continue;
-				await this.lighting_provider.apply(device.id, rgba_to_rgb(this.fallback_color), { target: "device" });
-				this.fallback_devices.set(device.id, this.fallback_color);
+				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}`;
+				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
+				await this.apply_fallback(device.id, { target: "device" });
+				this.fallback_devices.set(device.id, fallback_signature);
 				fallback_changed = true;
 			}
 			if (fallback_changed) {
@@ -137,7 +154,7 @@ export class RuleEngine {
 				if (this.active_application) {
 					const previous = this.active_application;
 					if (!current_ids.has(previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
-					await this.lighting_provider.apply(previous.device_id, rgba_to_rgb(this.fallback_color), previous);
+					await this.apply_fallback(previous.device_id, previous);
 					this.active_application = null;
 				}
 				this.last_applied = null;
@@ -145,15 +162,16 @@ export class RuleEngine {
 			}
 			const device = devices.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
-			const intensity = winner.intensity_mode === "dynamic"
+			const rule_intensity = winner.intensity_mode === "dynamic"
 				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
 				: winner.fixed_intensity;
+			const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, winner.color, intensity].join(":");
 			if (signature === this.last_applied) return;
 			if (this.active_application) {
 				const previous = this.active_application;
 				if (previous.device_id !== device.id || previous.target !== winner.target || previous.zone_id !== winner.zone_id || previous.led_id !== winner.led_id || JSON.stringify(previous.led_ids || []) !== JSON.stringify(winner.led_ids || [])) {
-					await this.lighting_provider.apply(previous.device_id, rgba_to_rgb(this.fallback_color), previous);
+					await this.apply_fallback(previous.device_id, previous);
 					this.active_application = null;
 				}
 			}
@@ -179,7 +197,7 @@ export class RuleEngine {
 		this.timer = null;
 		if (this.active_application) {
 			try {
-				await this.lighting_provider.apply(this.active_application.device_id, this.fallback_color, this.active_application);
+				await this.apply_fallback(this.active_application.device_id, this.active_application);
 				this.active_application = null;
 			} catch (error) { this.logger.warn(`Could not restore fallback lighting: ${error.message}`); }
 		}
