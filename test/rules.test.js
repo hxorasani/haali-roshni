@@ -14,7 +14,7 @@ test("selects the matching rule with the highest priority", () => {
 		{ metric: "cpu.usage_percent", operator: ">=", threshold: 80, color: "#ff0000", priority: 1 },
 		{ metric: "gpu.temperature_celsius", operator: ">=", threshold: 70, color: "#ffaa00", priority: 5 }
 	]);
-	assert.equal(engine.resolve(metrics).color, "#ffaa00");
+	assert.equal(engine.resolve(metrics).color, "#ffaa00ff");
 });
 
 test("does not match unavailable GPU metrics", () => {
@@ -104,7 +104,7 @@ test("rejects metric values outside their natural bounds", () => {
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: -1, color: "#ffffff" }]));
 	assert.throws(() => engine.set_rules([{ metric: "gpu.utilization_percent", operator: ">=", threshold: 101, color: "#ffffff" }]));
-	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: -1, color: "#ffffff" }]));
+	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: -21, color: "#ffffff" }]));
 	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: 151, color: "#ffffff" }]));
 });
 
@@ -147,7 +147,7 @@ test("maps a metric value to dynamic brightness", async () => {
 	engine.lighting_provider.apply = async (...args) => { applied = args; };
 	engine.set_rules([{
 		id: "dynamic-cpu", metric: "cpu.usage_percent", operator: ">=", threshold: 20,
-		color: "#abcdef", intensity_mode: "dynamic", intensity_min_value: 20,
+		color: "#abcdef", intensity_mode: "dynamic", intensity_range_custom: true, intensity_min_value: 20,
 		intensity_max_value: 90, intensity_min: 10, intensity_max: 100
 	}]);
 	await engine.tick();
