@@ -213,6 +213,17 @@ const server = http.createServer(async (request, response) => {
 				send_json(response, 200, { saved: true, rules: automation_engine.get_rules() });
 				return;
 			}
+			if (request.method === "POST" && pathname === "/api/automation/test") {
+				const body = await read_json(request);
+				const result = await automation_engine.test_rule(body.rule_id, body.metric_value);
+				send_json(response, 200, result);
+				return;
+			}
+			if (request.method === "POST" && pathname === "/api/automation/test/stop") {
+				await automation_engine.stop_test();
+				send_json(response, 200, { stopped: true });
+				return;
+			}
 			if (request.method === "POST" && pathname === "/api/automation/enabled") {
 				const body = await read_json(request);
 				automation_enabled = Boolean(body.enabled);
