@@ -52,7 +52,7 @@
 						<label>Threshold<input id="rule-threshold" type="number" value="80" step="any"></label><label id="rule-range-field" class="hidden">And<input id="rule-threshold-max" type="number" value="90" step="any"></label>
 						<label>Colour<input id="rule-color" type="color" value="#ff5733"></label>
 						<label>Intensity mode<select id="rule-intensity-mode"><option value="fixed">Fixed brightness</option><option value="dynamic">Dynamic brightness</option></select></label>
-						<div id="rule-dynamic-fields" class="rule-dynamic-fields hidden">
+						<label id="rule-fixed-field">Fixed brightness (%)<input id="rule-fixed-intensity" type="number" min="0" max="100" value="100"></label>\n\t\t\t\t\t\t<div id="rule-dynamic-fields" class="rule-dynamic-fields hidden">
 							<label>Metric minimum<input id="rule-intensity-min-value" type="number" value="20" step="any"></label>
 							<label>Metric maximum<input id="rule-intensity-max-value" type="number" value="90" step="any"></label>
 							<label>Brightness at minimum (%)<input id="rule-intensity-min" type="number" min="0" max="100" value="10"></label>
