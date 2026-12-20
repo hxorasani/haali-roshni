@@ -131,6 +131,7 @@ export class RuleEngine {
 		const intensity = Number(value);
 		if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Automation intensity must be between 0 and 100.");
 		this.automation_intensity = intensity;
+		this.fallback_devices.clear();
 		this.last_applied = null;
 	}
 
@@ -184,7 +185,7 @@ export class RuleEngine {
 			}
 			let fallback_changed = false;
 			for (const device of devices) {
-				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}`;
+				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`;
 				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
 				await this.apply_fallback(device.id, { target: "device" });
 				this.fallback_devices.set(device.id, fallback_signature);
