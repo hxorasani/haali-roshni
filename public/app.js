@@ -412,7 +412,8 @@ by_id("add-rule").addEventListener("click", async () => {
 		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
 		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
 		intensity_min: Number(by_id("rule-intensity-min").value),
-		intensity_max: Number(by_id("rule-intensity-max").value),\n\t\tfixed_intensity: Number(by_id("rule-fixed-intensity").value),
+		intensity_max: Number(by_id("rule-intensity-max").value),
+		fixed_intensity: Number(by_id("rule-fixed-intensity").value),
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
 		zone_id: Math.max(0, Number(by_id("rule-zone").value || 0)),
 		led_ids: [...by_id("rule-led-options").querySelectorAll("input:checked")].map(input => Number(input.value)), led_id: Number(by_id("rule-led-options").querySelector("input:checked")?.value ?? -1), priority: 100 - state.rules.length
