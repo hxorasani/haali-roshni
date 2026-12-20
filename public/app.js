@@ -176,8 +176,7 @@ function rule_device(device_id) {
 }
 function zone_led_indices(device, zone_id) {
 	const zone = device?.zones?.[zone_id];
-	if (!zone) return [];
-	const segments = (zone.segments || []).filter(segment => Number.isInteger(segment.start) && Number.isInteger(segment.count) && segment.count > 0);
+	if (!zone) return [];	const segments = (zone.segments || []).filter(segment => Number.isInteger(segment.start) && Number.isInteger(segment.count) && segment.count > 0);
 	if (segments.length) return segments.flatMap(segment => Array.from({ length: segment.count }, (_, index) => segment.start + index)).filter(index => index >= 0 && index < device.leds.length);
 	const offset = device.zones.slice(0, zone_id).reduce((total, item) => total + item.leds_count, 0);
 	return Array.from({ length: zone.leds_count }, (_, index) => offset + index).filter(index => index < device.leds.length);
@@ -218,6 +217,36 @@ function saved_target_fields(rule, index) {
 		<div class="rule-target-led rule-led-picker ${rule.target === "led" ? "" : "hidden"}"><strong>LEDs in this zone</strong><small>Select one or more LEDs.</small><div class="rule-led-options">${led_options || "No LEDs in this zone"}</div></div>`;
 }
 
+const metric_limits = {
+	"cpu.usage_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"memory.used_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"cpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
+	"gpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
+	"gpu.utilization_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"gpu.memory_used_percent": { min: 0, max: 100, step: 1, unit: "%" }
+};
+function metric_range(metric, operator, threshold, threshold_max) {
+	const limits = metric_limits[metric] || { min: 0, max: 100, step: 1, unit: "" };
+	let minimum = Number(threshold);
+	let maximum = Number(threshold_max);
+	if (!["between", "outside"].includes(operator)) {
+		if (["<", "<="].includes(operator)) minimum = limits.min, maximum = Number(threshold);
+		else minimum = Number(threshold), maximum = limits.max;
+	}
+	minimum = Math.max(limits.min, Math.min(limits.max, minimum));
+	maximum = Math.max(limits.min, Math.min(limits.max, maximum));
+	if (maximum <= minimum) {
+		minimum = limits.min;
+		maximum = limits.max;
+	}
+	return { minimum, maximum, limits };
+}
+function apply_metric_limits(input, metric) {
+	const limits = metric_limits[metric] || { min: 0, max: 100, step: 1 };
+	input.min = limits.min;
+	input.max = limits.max;
+	input.step = limits.step;
+}
 function metric_label(metric) {
 	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "cpu.temperature_celsius": "CPU temperature", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage", "gpu.memory_used_percent": "GPU memory usage" })[metric] || metric;
 }
@@ -228,7 +257,8 @@ function rule_summary(rule) {
 	const zone_id = rule.zone_id !== null && rule.zone_id !== undefined && Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
 	const zone_name = device?.zones?.[zone_id]?.name || `zone ${zone_id + 1}`;
 	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · ${(rule.led_ids || [rule.led_id]).filter(Number.isInteger).map(id => `LED ${id + 1}`).join(", ")}` : "whole device";
-	return `${metric_label(rule.metric)} ${condition} → ${target}${rule.intensity_mode === "dynamic" ? ` · ${rule.intensity_min_value ?? rule.threshold}–${rule.intensity_max_value ?? rule.threshold_max} maps to ${rule.intensity_min ?? 10}–${rule.intensity_max ?? 100}% brightness` : ""}`;
+	const limits = metric_limits[rule.metric] || { unit: "" };
+	return `${metric_label(rule.metric)} ${condition} → ${target}${rule.intensity_mode === "dynamic" ? ` · ${rule.intensity_min_value ?? rule.threshold}${limits.unit} → ${rule.intensity_min ?? 10}%; ${rule.intensity_max_value ?? rule.threshold_max}${limits.unit} → ${rule.intensity_max ?? 100}%` : ""}`;
 }
 let rules_save_queue = Promise.resolve();
 function save_rules(show_message = true) {
@@ -274,10 +304,17 @@ function render_rules() {
 				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
 				<label>Intensity mode<select data-rule-field="intensity_mode" data-index="${index}"><option value="fixed" ${rule.intensity_mode !== "dynamic" ? "selected" : ""}>Fixed brightness</option><option value="dynamic" ${rule.intensity_mode === "dynamic" ? "selected" : ""}>Dynamic brightness</option></select></label>
 				${rule.intensity_mode !== "dynamic" ? `<label>Fixed brightness (%)<input type="number" min="0" max="100" data-rule-field="fixed_intensity" data-index="${index}" value="${rule.fixed_intensity ?? 100}"></label>` : ""}
-				${rule.intensity_mode === "dynamic" ? `<label>Metric minimum<input type="number" data-rule-field="intensity_min_value" data-index="${index}" value="${rule.intensity_min_value ?? rule.threshold}" step="any"></label>
-				<label>Metric maximum<input type="number" data-rule-field="intensity_max_value" data-index="${index}" value="${rule.intensity_max_value ?? (rule.threshold_max ?? 100)}" step="any"></label>
-				<label>Brightness at minimum (%)<input type="number" min="0" max="100" data-rule-field="intensity_min" data-index="${index}" value="${rule.intensity_min ?? 10}"></label>
-				<label>Brightness at maximum (%)<input type="number" min="0" max="100" data-rule-field="intensity_max" data-index="${index}" value="${rule.intensity_max ?? 100}"></label>` : ""}
+				${rule.intensity_mode === "dynamic" ? (() => {
+					const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
+					const min_value = rule.intensity_min_value ?? range.minimum;
+					const max_value = rule.intensity_max_value ?? range.maximum;
+					return `<div class="rule-intensity-range"><strong>Brightness follows the metric</strong><small>By default, this uses the same range as the condition. You can adjust it independently.</small>
+					<label>${metric_label(rule.metric)} at minimum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_min_value" data-index="${index}" value="${min_value}"></label>
+					<label>${metric_label(rule.metric)} at maximum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_max_value" data-index="${index}" value="${max_value}"></label>
+					<button type="button" class="secondary use-condition-range" data-index="${index}">Use condition range</button></div>
+					<label>Brightness at minimum (%)<input type="number" min="0" max="100" step="1" data-rule-field="intensity_min" data-index="${index}" value="${rule.intensity_min ?? 10}"></label>
+					<label>Brightness at maximum (%)<input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="${index}" value="${rule.intensity_max ?? 100}"></label>`;
+				})() : ""}
 				<label>Target<select data-rule-field="target" data-index="${index}">
 					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>All LEDs on device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Entire zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>One LED in a zone</option>
 				</select></label>
@@ -291,6 +328,7 @@ function render_rules() {
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
+		if (input.type === "number" && !Number.isFinite(rule[field])) return;
 		if (field === "led_ids") { const group = input.closest(".rule-led-options"); rule.led_ids = [...group.querySelectorAll("input:checked")].map(item => Number(item.value)); rule.led_id = rule.led_ids[0] ?? null; }
 		if (field === "new_led_ids") return;
 		if (field === "device_id" && input.value === "") rule.device_id = null;
@@ -316,13 +354,32 @@ function render_rules() {
 				}
 			}
 		}
-		if (["target", "device_id", "zone_id", "intensity_mode"].includes(field)) render_rules();
+		if (field === "metric") {
+			const limits = metric_limits[rule.metric];
+			for (const key of ["threshold", "threshold_max", "intensity_min_value", "intensity_max_value"]) {
+				if (rule[key] !== undefined) rule[key] = Math.max(limits.min, Math.min(limits.max, Number(rule[key])));
+			}
+		}
+		if (field === "operator" || field === "threshold" || field === "threshold_max") {
+			const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
+			if (rule.intensity_min_value === undefined) rule.intensity_min_value = range.minimum;
+			if (rule.intensity_max_value === undefined) rule.intensity_max_value = range.maximum;
+		}
+		if (["target", "device_id", "zone_id", "intensity_mode", "metric"].includes(field)) render_rules();
 		else if (field === "led_ids") input.closest(".rule-card").querySelector(".rule-summary").textContent = rule_summary(rule);
 		else {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
 		}
 		await save_rules(false);
+	}));
+	list.querySelectorAll(".use-condition-range").forEach(button => button.addEventListener("click", async () => {
+		const rule = state.rules[Number(button.dataset.index)];
+		const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
+		rule.intensity_min_value = range.minimum;
+		rule.intensity_max_value = range.maximum;
+		render_rules();
+		await save_rules();
 	}));
 	list.querySelectorAll(".remove-rule").forEach(button => button.addEventListener("click", async () => {
 		state.rules.splice(Number(button.dataset.index), 1);
@@ -357,8 +414,7 @@ let intensity_save_running = false;
 let pending_intensity = null;
 async function save_intensity(value) {
 	pending_intensity = value;
-	if (intensity_save_running) return;
-	intensity_save_running = true;
+	if (intensity_save_running) return;	intensity_save_running = true;
 	try {
 		while (pending_intensity !== null) {
 			const next_value = pending_intensity;
@@ -410,8 +466,7 @@ by_id("add-rule").addEventListener("click", async () => {
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
 		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
 		intensity_mode: by_id("rule-intensity-mode").value,
-		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
-		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
+		...(() => { const range = metric_range(by_id("rule-metric").value, by_id("rule-operator").value, Number(by_id("rule-threshold").value), Number(by_id("rule-threshold-max").value)); return { intensity_min_value: range.minimum, intensity_max_value: range.maximum }; })(),
 		intensity_min: Number(by_id("rule-intensity-min").value),
 		intensity_max: Number(by_id("rule-intensity-max").value),
 		fixed_intensity: Number(by_id("rule-fixed-intensity").value),
@@ -426,7 +481,30 @@ by_id("automation-enabled").addEventListener("change", async event => {
 	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); by_id("rules-message").textContent = event.target.checked ? "Automation enabled." : "Automation paused."; }
 	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
 });
-by_id("rule-operator").addEventListener("change", () => by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value)));
+function update_create_metric_limits() {
+	const metric = by_id("rule-metric").value;
+	const limits = metric_limits[metric];
+	for (const id of ["rule-threshold", "rule-threshold-max", "rule-intensity-min-value", "rule-intensity-max-value"]) {
+		const input = by_id(id);
+		apply_metric_limits(input, metric);
+		if (Number(input.value) < limits.min) input.value = limits.min;
+		if (Number(input.value) > limits.max) input.value = limits.max;
+	}
+	const threshold = by_id("rule-threshold");
+	if (["between", "outside"].includes(by_id("rule-operator").value)) {
+		const max_input = by_id("rule-threshold-max");
+		max_input.min = Math.max(limits.min, Number(threshold.value) + limits.step);
+		if (Number(max_input.value) <= Number(threshold.value)) max_input.value = Math.min(limits.max, Number(threshold.value) + limits.step);
+	}
+}
+by_id("rule-operator").addEventListener("change", () => {
+	by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value));
+	update_create_metric_limits();
+});
+by_id("rule-metric").addEventListener("change", update_create_metric_limits);
+by_id("rule-threshold").addEventListener("change", update_create_metric_limits);
+by_id("rule-threshold-max").addEventListener("change", update_create_metric_limits);
+update_create_metric_limits();
 by_id("rule-intensity-mode").addEventListener("change", () => {
 	const dynamic = by_id("rule-intensity-mode").value === "dynamic";
 	by_id("rule-dynamic-fields").classList.toggle("hidden", !dynamic);
