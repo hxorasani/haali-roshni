@@ -31,6 +31,13 @@ await refresh_metrics();
 const metrics_timer = setInterval(refresh_metrics, config.metrics_interval_ms);
 metrics_timer.unref?.();
 
+function rgba_to_rgb(color) {
+	const value = String(color || "").replace(/^#/, "");
+	if (!/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value)) throw new Error("Colour must be a six- or eight-digit hex value.");
+	const alpha = value.length === 8 ? parseInt(value.slice(6, 8), 16) / 255 : 1;
+	return "#" + [0, 2, 4].map(index => Math.round(parseInt(value.slice(index, index + 2), 16) * alpha).toString(16).padStart(2, "0")).join("");
+}
+
 function send_json(response, status_code, data) {
 	response.writeHead(status_code, {
 		"content-type": "application/json; charset=utf-8",
@@ -110,7 +117,7 @@ try {
 try {
 	const saved_settings = JSON.parse(await readFile(settings_file, "utf8"));
 	if (Number.isFinite(saved_settings.intensity)) global_intensity = Math.max(0, Math.min(100, saved_settings.intensity));
-	if (/^#?[0-9a-f]{6}$/i.test(saved_settings.fallback_color || "")) fallback_color = `#${saved_settings.fallback_color.replace(/^#/, "")}`;
+	if (/^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(saved_settings.fallback_color || "")) fallback_color = `#${saved_settings.fallback_color.replace(/^#/, "")}`;
 } catch (error) {
 	if (error.code !== "ENOENT") console.warn(`Could not load saved settings: ${error.message}`);
 }
@@ -177,21 +184,21 @@ const server = http.createServer(async (request, response) => {
 				const body = await read_json(request);
 				const device_id = Number(body.device_id);
 				if (!Number.isInteger(device_id) || device_id < 0) throw new Error("A valid device_id is required.");
-				send_json(response, 200, await openrgb.set_device_color(device_id, String(body.color || "")));
+				send_json(response, 200, await openrgb.set_device_color(device_id, rgba_to_rgb(String(body.color || ""))));
 				return;
 			}
 			if (request.method === "POST" && pathname === "/api/openrgb/zone-color") {
 				const body = await read_json(request);
 				const device_id = Number(body.device_id), zone_id = Number(body.zone_id);
 				if (!Number.isInteger(device_id) || device_id < 0 || !Number.isInteger(zone_id) || zone_id < 0) throw new Error("A valid device_id and zone_id are required.");
-				send_json(response, 200, await openrgb.set_zone_color(device_id, zone_id, String(body.color || "")));
+				send_json(response, 200, await openrgb.set_zone_color(device_id, zone_id, rgba_to_rgb(String(body.color || ""))));
 				return;
 			}
 			if (request.method === "POST" && pathname === "/api/openrgb/led-color") {
 				const body = await read_json(request);
 				const device_id = Number(body.device_id), led_id = Number(body.led_id);
 				if (!Number.isInteger(device_id) || device_id < 0 || !Number.isInteger(led_id) || led_id < 0) throw new Error("A valid device_id and led_id are required.");
-				send_json(response, 200, await openrgb.set_led_color(device_id, led_id, String(body.color || "")));
+				send_json(response, 200, await openrgb.set_led_color(device_id, led_id, rgba_to_rgb(String(body.color || ""))));
 				return;
 			}
 			if (request.method === "GET" && pathname === "/api/automation/rules") {
