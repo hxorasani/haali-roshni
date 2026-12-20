@@ -104,6 +104,7 @@ test("rejects metric values outside their natural bounds", () => {
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: -1, color: "#ffffff" }]));
 	assert.throws(() => engine.set_rules([{ metric: "gpu.utilization_percent", operator: ">=", threshold: 101, color: "#ffffff" }]));
+	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: -1, color: "#ffffff" }]));
 	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: 151, color: "#ffffff" }]));
 });
 
