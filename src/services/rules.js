@@ -122,6 +122,11 @@ export class RuleEngine {
 		this.last_applied = null;
 	}
 
+	invalidate_lighting_state() {
+		this.fallback_devices.clear();
+		this.last_applied = null;
+	}
+
 	set_automation_intensity(value) {
 		const intensity = Number(value);
 		if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Automation intensity must be between 0 and 100.");
