@@ -306,8 +306,8 @@ function render_rules() {
 				${rule.intensity_mode !== "dynamic" ? `<label>Fixed brightness (%)<input type="number" min="0" max="100" data-rule-field="fixed_intensity" data-index="${index}" value="${rule.fixed_intensity ?? 100}"></label>` : ""}
 				${rule.intensity_mode === "dynamic" ? (() => {
 					const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
-					const min_value = rule.intensity_min_value ?? range.minimum;
-					const max_value = rule.intensity_max_value ?? range.maximum;
+					const min_value = rule.intensity_range_custom ? rule.intensity_min_value : range.minimum;
+					const max_value = rule.intensity_range_custom ? rule.intensity_max_value : range.maximum;
 					return `<div class="rule-intensity-range"><strong>Brightness follows the metric</strong><small>By default, this uses the same range as the condition. You can adjust it independently.</small>
 					<label>${metric_label(rule.metric)} at minimum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_min_value" data-index="${index}" value="${min_value}"></label>
 					<label>${metric_label(rule.metric)} at maximum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_max_value" data-index="${index}" value="${max_value}"></label>
@@ -329,6 +329,7 @@ function render_rules() {
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (input.type === "number" && !Number.isFinite(rule[field])) return;
+		if (["intensity_min_value", "intensity_max_value"].includes(field)) rule.intensity_range_custom = true;
 		if (field === "led_ids") { const group = input.closest(".rule-led-options"); rule.led_ids = [...group.querySelectorAll("input:checked")].map(item => Number(item.value)); rule.led_id = rule.led_ids[0] ?? null; }
 		if (field === "new_led_ids") return;
 		if (field === "device_id" && input.value === "") rule.device_id = null;
@@ -378,6 +379,7 @@ function render_rules() {
 		const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
 		rule.intensity_min_value = range.minimum;
 		rule.intensity_max_value = range.maximum;
+		rule.intensity_range_custom = false;
 		render_rules();
 		await save_rules();
 	}));
@@ -468,6 +470,7 @@ by_id("add-rule").addEventListener("click", async () => {
 		intensity_mode: by_id("rule-intensity-mode").value,
 		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
 		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
+		intensity_range_custom: false,
 		intensity_min: Number(by_id("rule-intensity-min").value),
 		intensity_max: Number(by_id("rule-intensity-max").value),
 		fixed_intensity: Number(by_id("rule-fixed-intensity").value),
