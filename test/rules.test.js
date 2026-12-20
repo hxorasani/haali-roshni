@@ -140,3 +140,19 @@ test("applies a rule to every selected LED in its zone", async () => {
 	await engine.tick();
 	assert.deepEqual(applied[1][2].led_ids, [2, 4, 6]);
 });
+
+
+test("fixed rule brightness is applied as its own percentage", async () => {
+	let applied = null;
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 1 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.set_rules([{
+		metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+		color: "#ffffff", fixed_intensity: 37
+	}]);
+	await engine.tick();
+	assert.equal(applied[3], 37);
+});
