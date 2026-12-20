@@ -285,11 +285,11 @@ export class RuleEngine {
 			: rule.fixed_intensity;
 		const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 		const output_color = this.color_at_intensity(rule.gradient_stops, rule_intensity);
-		if (this.active_application) {
-			await this.apply_fallback(this.active_application.device_id, this.active_application);
-			this.active_application = null;
-		}
 		try {
+			if (this.active_application) {
+				await this.apply_fallback(this.active_application.device_id, this.active_application);
+				this.active_application = null;
+			}
 			const devices_result = await this.lighting_provider();
 			const devices = devices_result.devices || [];
 			const device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
