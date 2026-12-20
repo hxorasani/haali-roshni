@@ -171,6 +171,38 @@ test("applies a rule to every selected LED in its zone", async () => {
 });
 
 
+test("fallback alpha controls fallback brightness independently of automation intensity", async () => {
+	let applied = null;
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 10 } }),
+		lighting_provider: async () => ({ devices: [{ id: 2 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.set_fallback_color("#12345640");
+	engine.set_automation_intensity(20);
+	await engine.tick();
+	assert.equal(applied[1], "#123456");
+	assert.equal(applied[3], 25);
+});
+
+test("automation intensity scales rule output without changing fallback brightness", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 2 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_fallback_color("#12345680");
+	engine.set_automation_intensity(50);
+	engine.set_rules([{
+		metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+		color: "#ffffff", fixed_intensity: 80
+	}]);
+	await engine.tick();
+	assert.equal(applied[0][3], 50);
+	assert.equal(applied[1][3], 40);
+});
+
 test("fixed rule brightness is applied as its own percentage", async () => {
 	let applied = null;
 	const engine = new RuleEngine({
