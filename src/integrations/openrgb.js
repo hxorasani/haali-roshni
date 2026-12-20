@@ -138,7 +138,7 @@ export class OpenRgb {
 	}
 
 	async set_zone_color(device_id, zone_id, color, intensity = 100) {
-		const packed = color_to_buffer(color,intensity);
+		const packed = color_to_buffer(color,this.intensity * intensity / 100);
 		return this.with_connection(async (connection, version) => {
 			if (version < 0) throw new Error("OpenRGB protocol negotiation failed.");
 			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
@@ -156,7 +156,7 @@ export class OpenRgb {
 		});
 	}
 	async set_led_color(device_id, led_id, color, intensity = 100) {
-		const packed = color_to_buffer(color,intensity);
+		const packed = color_to_buffer(color,this.intensity * intensity / 100);
 		return this.with_connection(async (connection, version) => {
 			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
 			const device = parse_device(device_id, frame.payload, version);
@@ -170,7 +170,7 @@ export class OpenRgb {
 	}
 
 	async set_device_color(device_id,color,intensity=100){
-		const packed=color_to_buffer(color,intensity);
+		const packed=color_to_buffer(color,this.intensity * intensity / 100);
 		return this.with_connection(async(connection,version)=>{
 			const count_frame=await connection.request(0,PACKET.controller_count),count=count_frame.payload.readUInt32LE(0);
 			const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
