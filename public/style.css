@@ -250,7 +250,8 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .layout-options button { padding:6px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--muted); font-size:10px; }
 .layout-options button:hover { background:#252b38; }
 .layout-options button[aria-pressed="true"] { border-color:#594b7e; background:#302743; color:#e2d7ff; }
-.dashboard-grid { display:grid; grid-template-columns:repeat(var(--dashboard-columns,1),minmax(0,1fr)); align-items:start; gap:12px; }
+.dashboard-toolbar, .dashboard-grid { width:100%; min-width:0; }
+.dashboard-grid { display:grid; grid-template-columns:repeat(var(--dashboard-columns,3),minmax(0,1fr)); align-items:start; gap:12px; }
 .global-section { min-width:0; margin:0; align-self:start; }
 .global-section > summary { min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border:1px solid var(--line); border-radius:9px; background:#171d28; cursor:pointer; list-style:none; transition:background .15s,border-color .15s; }
 .global-section > summary:hover { background:#1d2431; border-color:#41495a; }
