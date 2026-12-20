@@ -627,6 +627,22 @@ document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
 let saved_dashboard_columns = 1;
 try { saved_dashboard_columns = Number(localStorage.getItem(dashboard_layout_key)) || 1; } catch {}
 set_dashboard_columns(saved_dashboard_columns);
+const dashboard_width_key = "haali_roshni_dashboard_width_v1";
+function set_dashboard_width(value) {
+	const wide = value === "wide";
+	document.querySelector(".shell").classList.toggle("dashboard-wide", wide);
+	document.querySelectorAll("[data-dashboard-width]").forEach(button => {
+		button.setAttribute("aria-pressed", String(button.dataset.dashboardWidth === (wide ? "wide" : "contained")));
+	});
+	try { localStorage.setItem(dashboard_width_key, wide ? "wide" : "contained"); } catch {}
+}
+document.querySelectorAll("[data-dashboard-width]").forEach(button => {
+	button.addEventListener("click", () => set_dashboard_width(button.dataset.dashboardWidth));
+});
+let saved_dashboard_width = "contained";
+try { saved_dashboard_width = localStorage.getItem(dashboard_width_key) || "contained"; } catch {}
+set_dashboard_width(saved_dashboard_width);
+
 by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
 	try {
