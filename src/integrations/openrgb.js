@@ -55,7 +55,7 @@ class OpenRgbConnection {
 		this.socket.write(make_packet(device_id??0,packet_id,payload)); return response;
 	}
 	send(device_id,packet_id,payload=Buffer.alloc(0)){if(!this.socket||this.closed)throw new Error("OpenRGB is not connected.");this.socket.write(make_packet(device_id,packet_id,payload));}
-	close(){this.socket?.end();this.socket?.destroy();this.closed=true;}
+	close(){if(this.socket&&!this.closed)this.socket.end();}
 }
 class Cursor {
 	constructor(buffer){this.buffer=buffer;this.offset=0;}
@@ -111,7 +111,7 @@ export function build_led_update_payload(colors, led_ids, packed) {
 		updated_colors[led_id] = packed.readUInt32LE(0);
 	}
 	const payload = Buffer.alloc(6 + updated_colors.length * 4);
-	payload.writeUInt32LE(payload.length - 4, 0);
+	payload.writeUInt32LE(payload.length, 0);
 	payload.writeUInt16LE(updated_colors.length, 4);
 	for (let index = 0; index < updated_colors.length; index++) payload.writeUInt32LE(updated_colors[index], 6 + index * 4);
 	return payload;
@@ -165,7 +165,7 @@ export class OpenRgb {
 			const zone = device.zones[zone_id];
 			if (!zone.leds_count) throw new Error("This zone has no addressable LEDs.");
 			const payload = Buffer.alloc(10 + zone.leds_count * 4);
-			payload.writeUInt32LE(payload.length - 4, 0);
+			payload.writeUInt32LE(payload.length, 0);
 			payload.writeUInt32LE(zone_id, 4);
 			payload.writeUInt16LE(zone.leds_count, 8);
 			for (let index = 0; index < zone.leds_count; index++) packed.copy(payload, 10 + index * 4);
@@ -211,7 +211,7 @@ export class OpenRgb {
 				device=parse_device(device_id,frame.payload,version);
 			}
 			if(!device.leds.length)throw new Error("The selected device has no individually addressable LEDs.");
-			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length-4,0);payload.writeUInt16LE(device.leds.length,4);
+			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length,0);payload.writeUInt16LE(device.leds.length,4);
 			for(let i=0;i<device.leds.length;i++)packed.copy(payload,6+i*4);
 			connection.send(device_id,PACKET.update_leds,payload);
 			return {applied:true,device:device.name,led_count:device.leds.length,color};
