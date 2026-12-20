@@ -213,3 +213,25 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 	.rule-card > .rule-summary, .rule-details { margin-left: 0; }
 	.rule-details .rule-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Dual range control for metric-to-brightness mapping */
+.rule-intensity-range { display: grid; gap: 10px; }
+.compact-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.compact-section-heading strong { font-size: 11px; }
+.text-button { padding: 3px 0 !important; border: 0 !important; background: none !important; color: #c7b7f6 !important; font-size: 10px; }
+.rule-intensity-range > .muted { margin: -5px 0 0; font-size: 10px; }
+.dual-range { --range-start: 0%; --range-end: 100%; position: relative; height: 25px; display: flex; align-items: center; margin: 0 8px; }
+.dual-range-track { position: absolute; left: 0; right: 0; height: 5px; border-radius: 9px; background: #303847; }
+.dual-range-track span { position: absolute; left: var(--range-start); right: calc(100% - var(--range-end)); height: 100%; border-radius: inherit; background: #a78bfa; }
+.dual-range input[type=range] { position: absolute; inset: 0; width: 100%; height: 25px; margin: 0; padding: 0; appearance: none; background: transparent; pointer-events: none; }
+.dual-range input[type=range]::-webkit-slider-runnable-track { height: 5px; background: transparent; }
+.dual-range input[type=range]::-moz-range-track { height: 5px; background: transparent; }
+.dual-range input[type=range]::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; appearance: none; border: 2px solid #ded4ff; border-radius: 50%; background: #8e70dc; box-shadow: 0 1px 4px #0008; pointer-events: auto; cursor: grab; }
+.dual-range input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border: 2px solid #ded4ff; border-radius: 50%; background: #8e70dc; box-shadow: 0 1px 4px #0008; pointer-events: auto; cursor: grab; }
+.range-endpoints, .brightness-endpoints { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.range-endpoints label, .brightness-endpoints label { display: grid; grid-template-columns: 1fr 76px; align-items: center; gap: 8px; font-size: 10px; }
+.range-endpoints label span, .brightness-endpoints label span { color: var(--muted); }
+.range-endpoints input, .brightness-endpoints input { width: 100%; padding: 6px 8px !important; }
+@media (max-width: 600px) {
+	.range-endpoints, .brightness-endpoints { grid-template-columns: 1fr 1fr; }
+}
