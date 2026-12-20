@@ -85,7 +85,7 @@ automation_engine = new RuleEngine({
 automation_engine.lighting_provider.apply = (device_id, color, rule, intensity = null) => {
 	const output_intensity = intensity === null ? undefined : intensity;
 	return rule.target === "zone" ? openrgb.set_zone_color(device_id, rule.zone_id, color, output_intensity)
-		: rule.target === "led" ? openrgb.set_led_color(device_id, rule.led_id, color, output_intensity)
+		: rule.target === "led" ? Promise.all((rule.led_ids?.length ? rule.led_ids : [rule.led_id]).map(led_id => openrgb.set_led_color(device_id, led_id, color, output_intensity)))
 		: openrgb.set_device_color(device_id, color, output_intensity);
 };
 
