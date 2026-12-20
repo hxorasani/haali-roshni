@@ -427,3 +427,5 @@ footer { margin-top:22px; }
 .gradient-add-stop { justify-self:start; padding:6px 9px!important; font-size:10px; }
 .new-rule-gradient { margin:0; }
 .new-rule-gradient .gradient-stops { max-width:420px; }
+
+.new-rule-gradient .gradient-stop-row { max-width:420px; }
