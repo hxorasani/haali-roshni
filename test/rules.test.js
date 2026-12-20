@@ -107,3 +107,20 @@ test("restores the fallback colour when a rule stops matching", async () => {
 		["#123456", "led", 4]
 	]);
 });
+
+
+test("maps a metric value to dynamic brightness", async () => {
+	let applied = null;
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 55 } }),
+		lighting_provider: async () => ({ devices: [{ id: 1 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.set_rules([{
+		id: "dynamic-cpu", metric: "cpu.usage_percent", operator: ">=", threshold: 20,
+		color: "#abcdef", intensity_mode: "dynamic", intensity_min_value: 20,
+		intensity_max_value: 90, intensity_min: 10, intensity_max: 100
+	}]);
+	await engine.tick();
+	assert.equal(applied[3], 55);
+});
