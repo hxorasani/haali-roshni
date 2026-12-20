@@ -158,6 +158,28 @@ function set_status(online, message) {
 	by_id("status-dot").classList.toggle("online", online);
 	by_id("service-status").textContent = message || (online ? "Service online" : "Connection unavailable");
 }
+function set_section_preview(id, items) {
+	const preview = by_id(id);
+	preview.replaceChildren(...items.map(item => {
+		const value = document.createElement("span");
+		value.textContent = item;
+		return value;
+	}));
+}
+function update_lighting_preview() {
+	set_section_preview("preview-lighting", [
+		`Rules ${state.intensity}%`,
+		`Fallback ${Math.round(hex_to_hsl(state.fallback_color).a)}%`
+	]);
+}
+function update_rules_preview() {
+	const enabled = state.rules.filter(rule => rule.enabled !== false).length;
+	set_section_preview("preview-rules", [
+		`${state.rules.length} ${state.rules.length === 1 ? "rule" : "rules"}`,
+		`${enabled} active`,
+		by_id("automation-enabled").checked ? "Running" : "Paused"
+	]);
+}
 async function load_intensity() {
 	const settings = await api("/api/settings");
 	state.intensity = settings.intensity;
@@ -170,11 +192,13 @@ async function load_intensity() {
 function update_fallback_intensity_label(value = null) {
 	const alpha = value === null ? hex_to_hsl(state.fallback_color).a : Number(value);
 	by_id("fallback-intensity-value").textContent = `${Math.round(alpha)}% brightness`;
+	update_lighting_preview();
 }
 function update_intensity_label() {
 	const value = Number(by_id("global-intensity").value);
 	by_id("intensity-readout-value").textContent = `${value}%`;
 	by_id("header-intensity-value").textContent = `${value}%`;
+	update_lighting_preview();
 	by_id("intensity-status").textContent = value === 100 ? "Automation rules at full brightness" : value === 0 ? "Automation rule output off · fallback and manual colours unaffected" : `Automation rules scaled to ${value}%`;
 	document.querySelectorAll("[data-intensity-preset]").forEach(button => {
 		const active = Number(button.dataset.intensityPreset) === value;
@@ -200,6 +224,15 @@ async function refresh_metrics() {
 		by_id("last-updated").textContent = `Updated ${new Date(metrics.timestamp).toLocaleTimeString()}`;
 		const sensors = metrics.temperatures || [];
 		by_id("temperatures").innerHTML = sensors.length ? sensors.map(sensor => `<div class="sensor-row"><span>${escape_html(sensor.source)} · ${escape_html(sensor.label)}</span><strong>${sensor.celsius.toFixed(1)}°C</strong></div>`).join("") : '<p class="muted">No hwmon temperature sensors were found. This is normal on some systems.</p>';
+		set_section_preview("preview-system", [
+			`CPU ${cpu === null ? "—" : cpu + "%"}`,
+			`RAM ${memory}%`,
+				gpu ? `GPU ${gpu.utilization_percent}% · ${gpu.temperature_celsius}°` : "GPU —"
+		]);
+		const hottest = [...sensors].filter(sensor => Number.isFinite(sensor.celsius)).sort((a, b) => b.celsius - a.celsius).slice(0, 3);
+		set_section_preview("preview-temperatures", hottest.length
+			? hottest.map(sensor => `${sensor.label}: ${sensor.celsius.toFixed(0)}°C`)
+			: ["No sensor data"]);
 	} catch (error) {
 		if (error.message.includes("Authentication")) show_login(true, "The token was rejected. Please try again.");
 		else set_status(false, error.message);
@@ -222,6 +255,9 @@ async function refresh_devices() {
 	try {
 		const result = await api("/api/openrgb/devices"); state.devices = result.devices || [];
 		const signature = JSON.stringify(state.devices.map(device => [device.id, device.name, device.leds.map(led => led.name), device.zones.map(zone => [zone.name, zone.leds_count])]));
+		set_section_preview("preview-devices", state.devices.length
+			? [`${state.devices.length} ${state.devices.length === 1 ? "device" : "devices"}`, `${state.devices.reduce((total, device) => total + device.leds.length, 0)} LEDs`, ...state.devices.slice(0, 1).map(device => device.display_name || device.name)]
+			: ["No devices connected"]);
 		if (signature === state.device_signature && container.querySelector(".device-card")) return;
 		state.device_signature = signature;
 		if (!state.devices.length) {
@@ -454,6 +490,7 @@ function render_rules() {
 			</div></details>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
 	restore_disclosures(list);
+	update_rules_preview();
 	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("input", () => {
 		const index = Number(input.dataset.index), rule = state.rules[index];
 		const control = input.closest("[data-dual-range]");
@@ -598,7 +635,7 @@ function render_rules() {
 async function load_rules() {
 	try {
 		const result = await api("/api/automation/rules"); state.rules = result.rules;
-		by_id("automation-enabled").checked = result.enabled; render_rules();
+		by_id("automation-enabled").checked = result.enabled; render_rules(); update_rules_preview();
 	} catch (error) { by_id("rules-message").textContent = error.message; }
 }
 const disclosure_key = "haali_roshni_disclosures_v1";
@@ -813,6 +850,7 @@ by_id("add-rule").addEventListener("click", async () => {
 });
 by_id("save-rules").addEventListener("click", () => save_rules());
 by_id("automation-enabled").addEventListener("change", async event => {
+	update_rules_preview();
 	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); by_id("rules-message").textContent = event.target.checked ? "Automation enabled." : "Automation paused."; }
 	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
 });
