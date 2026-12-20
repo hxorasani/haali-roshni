@@ -217,7 +217,7 @@ export class RuleEngine {
 					this.active_application = null;
 				}
 			}
-			await this.lighting_provider.apply(device.id, rgb_color, winner, intensity);
+			await this.lighting_provider.apply(device.id, rgb_color, { ...winner, device_snapshot: device }, intensity, device);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
 			this.last_applied = signature;
 		} catch (error) {
@@ -300,7 +300,7 @@ export class RuleEngine {
 			const devices = devices_result.devices || [];
 			device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
-			await this.lighting_provider.apply(device.id, output_color.slice(0, 7), rule, intensity);
+			await this.lighting_provider.apply(device.id, output_color.slice(0, 7), { ...rule, device_snapshot: device }, intensity, device);
 			this.active_application = { device_id: device.id, target: rule.target, zone_id: rule.zone_id, led_id: rule.led_id, led_ids: rule.led_ids || [] };
 			this.last_applied = null;
 			if (this.test_timeout) clearTimeout(this.test_timeout);
