@@ -90,6 +90,16 @@ test("defaults dynamic brightness mapping to the condition range", () => {
 	assert.equal(rule.intensity_max_value, 100);
 });
 
+test("keeps default dynamic mapping valid at metric boundaries", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	engine.set_rules([{
+		metric: "gpu.temperature_celsius", operator: "<=", threshold: -20,
+		color: "#ffffff", intensity_mode: "dynamic"
+	}]);
+	assert.equal(engine.get_rules()[0].intensity_min_value, -20);
+	assert.equal(engine.get_rules()[0].intensity_max_value, 150);
+});
+
 test("rejects metric values outside their natural bounds", () => {
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: -1, color: "#ffffff" }]));
