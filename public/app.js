@@ -188,8 +188,9 @@ function zone_for_led(device, led_id) {
 function zone_select_options(device, selected = 0, field = "") {
 	return (device?.zones || []).map((zone, zone_id) => `<option value="${zone_id}" ${Number(selected) === zone_id ? "selected" : ""} ${zone.leds_count ? "" : "disabled"}>${escape_html(zone.name)} · ${zone.leds_count} LEDs</option>`).join("");
 }
-function led_select_options(device, zone_id, selected = 0) {
-	return zone_led_indices(device, Number(zone_id)).map(led_id => `<option value="${led_id}" ${Number(selected) === led_id ? "selected" : ""}>LED ${led_id + 1} · ${escape_html(device.leds[led_id]?.name || "Unnamed LED")}</option>`).join("");
+function led_checkbox_options(device, zone_id, selected = []) {
+	const selected_ids = new Set((Array.isArray(selected) ? selected : [selected]).map(Number));
+	return zone_led_indices(device, Number(zone_id)).map(led_id => `<label class="led-choice"><input type="checkbox" value="${led_id}" ${selected_ids.has(led_id) ? "checked" : ""}><span><strong>LED ${led_id + 1}</strong><small>${escape_html(device.leds[led_id]?.name || "Unnamed LED")}</small></span></label>`).join("");
 }
 function refresh_create_target_fields() {
 	const target = by_id("rule-target").value;
@@ -199,7 +200,8 @@ function refresh_create_target_fields() {
 	zone_select.innerHTML = zone_select_options(device, previous_zone);
 	if (!zone_select.options.length) zone_select.innerHTML = '<option value="">No zones available</option>';
 	const zone_id = Number(zone_select.value || 0);
-	by_id("rule-led").innerHTML = led_select_options(device, zone_id);
+	by_id("rule-led-options").innerHTML = led_checkbox_options(device, zone_id, []);
+	by_id("rule-led-options").querySelectorAll("input").forEach(input => input.dataset.ruleField = "new_led_ids");
 	by_id("rule-zone-field").classList.toggle("hidden", target === "device");
 	by_id("rule-led-field").classList.toggle("hidden", target !== "led");
 	
@@ -210,10 +212,10 @@ function saved_target_fields(rule, index) {
 	if (rule.target === "led" && zone_id < 0) zone_id = zone_for_led(device, rule.led_id);
 	if (zone_id < 0) zone_id = 0;
 	const zone_options = zone_select_options(device, zone_id);
-	const led_options = led_select_options(device, zone_id, rule.led_id);
+	const led_options = led_checkbox_options(device, zone_id, rule.led_ids || [rule.led_id]);
 	return `
 		<label class="rule-target-zone ${rule.target === "device" ? "hidden" : ""}">Zone<select data-rule-field="zone_id" data-index="${index}">${zone_options || '<option value="">No zones available</option>'}</select></label>
-		<label class="rule-target-led ${rule.target === "led" ? "" : "hidden"}">LED in zone<select data-rule-field="led_id" data-index="${index}">${led_options || '<option value="">No LEDs in this zone</option>'}</select></label>`;
+		<div class="rule-target-led rule-led-picker ${rule.target === "led" ? "" : "hidden"}"><strong>LEDs in this zone</strong><small>Select one or more LEDs.</small><div class="rule-led-options">${led_options || "No LEDs in this zone"}</div></div>`;
 }
 
 function metric_label(metric) {
@@ -225,7 +227,7 @@ function rule_summary(rule) {
 	const device = rule_device(rule.device_id);
 	const zone_id = rule.zone_id !== null && rule.zone_id !== undefined && Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
 	const zone_name = device?.zones?.[zone_id]?.name || `zone ${zone_id + 1}`;
-	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · LED ${Number(rule.led_id) + 1}` : "whole device";
+	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · ${(rule.led_ids || [rule.led_id]).filter(Number.isInteger).map(id => `LED ${id + 1}`).join(", ")}` : "whole device";
 	return `${metric_label(rule.metric)} ${condition} → ${target}${rule.intensity_mode === "dynamic" ? ` · ${rule.intensity_min_value ?? rule.threshold}–${rule.intensity_max_value ?? rule.threshold_max} maps to ${rule.intensity_min ?? 10}–${rule.intensity_max ?? 100}% brightness` : ""}`;
 }
 let rules_save_queue = Promise.resolve();
@@ -288,23 +290,27 @@ function render_rules() {
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
+		if (field === "led_ids") { const group = input.closest(".rule-led-options"); rule.led_ids = [...group.querySelectorAll("input:checked")].map(item => Number(item.value)); rule.led_id = rule.led_ids[0] ?? null; }
+		if (field === "new_led_ids") return;
 		if (field === "device_id" && input.value === "") rule.device_id = null;
 		if (field === "device_id") {
 			rule.zone_id = 0;
 			const device = rule_device(rule.device_id);
-			if (rule.target === "led") rule.led_id = zone_led_indices(device, 0)[0] ?? 0;
+			if (rule.target === "led") { rule.led_ids = zone_led_indices(device, 0).slice(0, 1); rule.led_id = rule.led_ids[0] ?? null; }
 		}
 		if (field === "zone_id" && rule.target === "led") {
 			const device = rule_device(rule.device_id);
-			rule.led_id = zone_led_indices(device, rule.zone_id)[0] ?? 0;
+			rule.led_ids = zone_led_indices(device, rule.zone_id).slice(0, 1);
+			rule.led_id = rule.led_ids[0] ?? null;
 		}
 		if (field === "target" && rule.target !== "device") {
 			const device = rule_device(rule.device_id);
 			if (rule.zone_id === null || rule.zone_id === undefined || !Number.isInteger(Number(rule.zone_id))) rule.zone_id = rule.target === "led" ? zone_for_led(device, rule.led_id) : 0;
 			if (rule.zone_id < 0) rule.zone_id = 0;
-			if (rule.target === "led" && !zone_led_indices(device, rule.zone_id).includes(Number(rule.led_id))) rule.led_id = zone_led_indices(device, rule.zone_id)[0] ?? 0;
+			if (rule.target === "led" && !(rule.led_ids || [rule.led_id]).some(id => zone_led_indices(device, rule.zone_id).includes(Number(id)))) { rule.led_ids = zone_led_indices(device, rule.zone_id).slice(0, 1); rule.led_id = rule.led_ids[0] ?? null; }
 		}
 		if (["target", "device_id", "zone_id", "intensity_mode"].includes(field)) render_rules();
+		else if (field === "led_ids") { input.closest(".rule-card").querySelector(".rule-summary").textContent = rule_summary(rule); }
 		else {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
@@ -403,7 +409,7 @@ by_id("add-rule").addEventListener("click", async () => {
 		intensity_max: Number(by_id("rule-intensity-max").value),
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
 		zone_id: Math.max(0, Number(by_id("rule-zone").value || 0)),
-		led_id: Math.max(0, Number(by_id("rule-led").value || 0)), priority: 100 - state.rules.length
+		led_ids: [...by_id("rule-led-options").querySelectorAll("input:checked")].map(input => Number(input.value)), led_id: Number(by_id("rule-led-options").querySelector("input:checked")?.value ?? -1), priority: 100 - state.rules.length
 	});
 	render_rules(); await save_rules();
 });
