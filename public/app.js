@@ -49,7 +49,6 @@ function open_color_studio(trigger) {
 }
 function close_color_studio() {
 	if(color_preview_timer)clearTimeout(color_preview_timer);
-	if(color_save_timer)clearTimeout(color_save_timer);
 	by_id("color-picker-modal").classList.add("hidden");active_color_trigger=null;
 }
 function color_lighting_request(trigger,color) {
@@ -167,7 +166,8 @@ async function load_intensity() {
 }
 function update_intensity_label() {
 	const value = Number(by_id("global-intensity").value);
-	by_id("intensity-value").textContent = `${value}%`;
+	by_id("intensity-readout-value").textContent = `${value}%`;
+	by_id("header-intensity-value").textContent = `${value}%`;
 	by_id("intensity-status").textContent = value === 100 ? "Full brightness" : value === 0 ? "RGB output off" : `Master output set to ${value}%`;
 	document.querySelectorAll("[data-intensity-preset]").forEach(button => {
 		const active = Number(button.dataset.intensityPreset) === value;
@@ -382,15 +382,17 @@ function rule_summary(rule) {
 	return `${metric_label(rule.metric)} ${condition} → ${target}${rule.intensity_mode === "dynamic" ? ` · ${rule.intensity_min_value ?? rule.threshold}${limits.unit} → ${rule.intensity_min ?? 10}%; ${rule.intensity_max_value ?? rule.threshold_max}${limits.unit} → ${rule.intensity_max ?? 100}%` : ""}`;
 }
 let rules_save_queue = Promise.resolve();
-function save_rules(show_message = true) {
+let rules_save_revision = 0;
+function save_rules() {
+	const revision = ++rules_save_revision;
+	by_id("rules-message").textContent = "Saving changes…";
 	rules_save_queue = rules_save_queue.catch(() => {}).then(async () => {
 		try {
 			await api("/api/automation/rules", { method: "PUT", body: JSON.stringify({ rules: state.rules }) });
-			if (show_message) by_id("rules-message").textContent = "All rule changes saved.";
-			else by_id("rules-message").textContent = "Saving changes…";
+			if (revision === rules_save_revision) by_id("rules-message").textContent = "All rule changes saved.";
 			return true;
 		} catch (error) {
-			by_id("rules-message").textContent = `Save failed: ${error.message}`;
+			if (revision === rules_save_revision) by_id("rules-message").textContent = `Save failed: ${error.message}`;
 			return false;
 		}
 	});
@@ -628,6 +630,8 @@ function save_dashboard_order() {
 	try { localStorage.setItem(dashboard_order_key, JSON.stringify(layout)); } catch {}
 }
 function attach_dashboard_drag(section) {
+	if (section.dataset.dragReady === "true") return;
+	section.dataset.dragReady = "true";
 	section.draggable = false;
 	section.addEventListener("dragstart", event => {
 		if (!event.target.closest(".section-drag-handle")) { event.preventDefault(); return; }
@@ -638,21 +642,28 @@ function attach_dashboard_drag(section) {
 	});
 	section.addEventListener("dragend", () => {
 		section.classList.remove("dragging");
-		dashboard.querySelectorAll(".drop-before").forEach(item => item.classList.remove("drop-before"));
+		dashboard.querySelectorAll(".drop-before, .drop-after").forEach(item => item.classList.remove("drop-before", "drop-after"));
 		dashboard_dragged_section = null;
 		save_dashboard_order();
 	});
 	section.addEventListener("dragover", event => {
 		if (!dashboard_dragged_section || dashboard_dragged_section === section) return;
 		event.preventDefault();
-		section.classList.add("drop-before");
+		event.dataTransfer.dropEffect = "move";
+		const rect = section.getBoundingClientRect();
+		const after = event.clientY > rect.top + rect.height / 2;
+		section.classList.toggle("drop-before", !after);
+		section.classList.toggle("drop-after", after);
 	});
-	section.addEventListener("dragleave", () => section.classList.remove("drop-before"));
+	section.addEventListener("dragleave", event => {
+		if (!section.contains(event.relatedTarget)) section.classList.remove("drop-before", "drop-after");
+	});
 	section.addEventListener("drop", event => {
 		if (!dashboard_dragged_section || dashboard_dragged_section === section) return;
 		event.preventDefault();
-		section.classList.remove("drop-before");
-		section.parentElement.insertBefore(dashboard_dragged_section, section);
+		const after = section.classList.contains("drop-after");
+		section.classList.remove("drop-before", "drop-after");
+		section.parentElement.insertBefore(dashboard_dragged_section, after ? section.nextElementSibling : section);
 		save_dashboard_order();
 	});
 	const summary = section.querySelector(":scope > summary");
@@ -662,8 +673,20 @@ function attach_dashboard_drag(section) {
 		handle.draggable = true;
 		handle.textContent = "⠿";
 		handle.title = "Drag to move section";
-		handle.setAttribute("aria-hidden", "true");
-		summary.append(handle);
+		handle.setAttribute("role", "button");
+		handle.setAttribute("tabindex", "0");
+		handle.setAttribute("aria-label", "Reorder section");
+		handle.addEventListener("click", event => event.preventDefault());
+		handle.addEventListener("keydown", event => {
+			if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+			event.preventDefault();
+			const sibling = event.key === "ArrowUp" ? section.previousElementSibling : section.nextElementSibling;
+			if (!sibling?.classList.contains("global-section")) return;
+			section.parentElement.insertBefore(section, event.key === "ArrowUp" ? sibling : sibling.nextElementSibling);
+			save_dashboard_order();
+			handle.focus();
+		});
+		summary.insertBefore(handle, summary.querySelector(".section-chevron"));
 	}
 }
 function arrange_dashboard_columns(count, saved_layout = null) {
