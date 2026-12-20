@@ -182,16 +182,6 @@ function update_intensity_label() {
 		button.setAttribute("aria-pressed", String(active));
 	});
 }
-async function reapply_saved_lighting() {
-	for (const [key, color] of Object.entries(lighting_values)) {
-		const [device_id, target, index] = key.split(":");
-		const payload = { device_id: Number(device_id), color };
-		const path = target === "zone" ? "/api/openrgb/zone-color" : target === "led" ? "/api/openrgb/led-color" : "/api/openrgb/color";
-		if (target === "zone") payload.zone_id = Number(index);
-		if (target === "led") payload.led_id = Number(index);
-		try { await api(path, { method: "POST", body: JSON.stringify(payload) }); } catch (error) { console.warn(`Could not reapply ${key}: ${error.message}`); }
-	}
-}
 async function refresh_metrics() {
 	try {
 		const metrics = await api("/api/metrics");
