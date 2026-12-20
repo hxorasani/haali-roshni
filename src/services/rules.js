@@ -29,8 +29,13 @@ export class RuleEngine {
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
 			const zone_id = rule.zone_id === null || rule.zone_id === undefined || rule.zone_id === "" ? null : Number(rule.zone_id);
 			const led_id = rule.led_id === null || rule.led_id === undefined || rule.led_id === "" ? null : Number(rule.led_id);
+			const intensity_mode = rule.intensity_mode === "dynamic" ? "dynamic" : "fixed";
+			const intensity_min_value = Number(rule.intensity_min_value ?? threshold);
+			const intensity_max_value = Number(rule.intensity_max_value ?? (Number.isFinite(threshold_max) ? threshold_max : threshold + 100));
+			const intensity_min = Number(rule.intensity_min ?? 10);
+			const intensity_max = Number(rule.intensity_max ?? 100);
 			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
-			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold))) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
+			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold)) || !Number.isFinite(intensity_min_value) || !Number.isFinite(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_max > 100 || intensity_max < intensity_min) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
 			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!Number.isInteger(led_id) || led_id < 0))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
 			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
 			return {
@@ -38,7 +43,7 @@ export class RuleEngine {
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
 				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color}`,
-				priority, target, device_id, zone_id, led_id
+				priority, target, device_id, zone_id, led_id, intensity_mode, intensity_min_value, intensity_max_value, intensity_min, intensity_max
 			};
 		});
 	}
@@ -73,7 +78,9 @@ export class RuleEngine {
 				: rule.operator === "outside" ? value < rule.threshold || value > rule.threshold_max
 				: value === rule.threshold;
 		}).sort((a, b) => b.priority - a.priority);
-		return matches[0] || null;
+		if (!matches.length) return null;
+		const winner = matches[0];
+		return { ...winner, metric_value: values[winner.metric] };
 	}
 
 	async tick() {
@@ -111,7 +118,10 @@ export class RuleEngine {
 			}
 			const device = devices.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
-			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_id, winner.color].join(":");
+			const intensity = winner.intensity_mode === "dynamic"
+				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
+				: null;
+			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_id, winner.color, intensity].join(":");
 			if (signature === this.last_applied) return;
 			if (this.active_application) {
 				const previous = this.active_application;
@@ -120,7 +130,7 @@ export class RuleEngine {
 					this.active_application = null;
 				}
 			}
-			await this.lighting_provider.apply(device.id, winner.color, winner);
+			await this.lighting_provider.apply(device.id, winner.color, winner, intensity);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id };
 			this.last_applied = signature;
 		} catch (error) {
