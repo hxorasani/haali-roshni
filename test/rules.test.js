@@ -269,7 +269,7 @@ test("supports a single-colour rule gradient and keeps legacy rules compatible",
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: 1, color: "#12abef" }]);
 	assert.deepEqual(engine.get_rules()[0].gradient_stops, [{ position: 0, color: "#12abefff" }]);
-	assert.equal(engine.color_at_intensity(engine.get_rules()[0].gradient_stops, 80), "#12abefFF");
+	assert.equal(engine.color_at_intensity(engine.get_rules()[0].gradient_stops, 80), "#12abefff");
 });
 
 
