@@ -341,6 +341,8 @@ function render_rules() {
 		control.style.setProperty("--range-end", ((maximum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
 		rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
 		const card = input.closest(".rule-card");
+		const summary = card.querySelector(".rule-summary");
+		if (summary) summary.textContent = rule_summary(rule);
 		card.querySelector('[data-rule-field="intensity_min_value"]').value = minimum;
 		card.querySelector('[data-rule-field="intensity_max_value"]').value = maximum;
 	}));
