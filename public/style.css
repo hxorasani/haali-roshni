@@ -171,3 +171,8 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 #rule-zone-field.hidden, #rule-led-field.hidden { display: none !important; }
 .rule-builder #rule-zone-field { min-width: 145px; }
 .rule-builder #rule-led-field { min-width: 145px; }
+
+.rule-dynamic-fields { display: contents; }
+.rule-dynamic-fields label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.rule-dynamic-fields input { width: 100%; }
+.targeting-help { grid-column: 1 / -1; margin: -4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
