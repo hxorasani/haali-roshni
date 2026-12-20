@@ -1,6 +1,9 @@
 const by_id = id => document.getElementById(id);
 
 let active_color_trigger = null;
+let color_preview_timer = null;
+let color_save_timer = null;
+let color_preview_sequence = 0;
 let picker_hsl = { h: 270, s: 90, l: 75, a: 100 };
 function hsl_to_hex(value) {
 	const h=value.h%360,s=value.s/100,l=value.l/100,c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;
@@ -19,54 +22,97 @@ function set_color_trigger(trigger,color) {
 	trigger.dataset.color=value;trigger.style.setProperty("--swatch",value);
 }
 function update_color_studio() {
-	const hex=hsl_to_hex(picker_hsl);
-	by_id("color-square").style.setProperty("--picker-hue",picker_hsl.h);
-	by_id("color-square-thumb").style.left=picker_hsl.s+"%";
-	by_id("color-square-thumb").style.top=(100-picker_hsl.l)+"%";
-	by_id("color-preview").style.setProperty("--preview-color","rgba("+parseInt(hex.slice(1,3),16)+","+parseInt(hex.slice(3,5),16)+","+parseInt(hex.slice(5,7),16)+","+picker_hsl.a/100+")");
+	const hex=hsl_to_hex(picker_hsl),rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+	by_id("color-preview").style.setProperty("--preview-color","rgba("+rgb[0]+","+rgb[1]+","+rgb[2]+","+(picker_hsl.a/100)+")");
 	by_id("color-hue").value=picker_hsl.h;by_id("color-alpha").value=picker_hsl.a;
-	by_id("color-h").value=Math.round(picker_hsl.h);by_id("color-s").value=Math.round(picker_hsl.s);
-	by_id("color-l").value=Math.round(picker_hsl.l);by_id("color-a").value=Math.round(picker_hsl.a);
+	by_id("color-s").value=picker_hsl.s;by_id("color-l").value=picker_hsl.l;
+	by_id("color-h-value").textContent=Math.round(picker_hsl.h)+"°";
+	by_id("color-s-value").textContent=Math.round(picker_hsl.s)+"%";
+	by_id("color-l-value").textContent=Math.round(picker_hsl.l)+"%";
+	by_id("color-a-value").textContent=Math.round(picker_hsl.a)+"%";
 	by_id("color-hex").value=hex.toUpperCase();
+	if(active_color_trigger) {
+		set_color_trigger(active_color_trigger,hex);
+		active_color_trigger.dispatchEvent(new Event("change",{bubbles:true}));
+		schedule_color_preview(active_color_trigger,hex);
+	}
+}
+function position_color_studio(trigger) {
+	const panel=by_id("color-picker-modal"),rect=trigger.getBoundingClientRect(),width=290;
+	panel.style.left=Math.max(8,Math.min(window.innerWidth-width-8,rect.left))+"px";
+	panel.style.top=Math.max(8,Math.min(window.innerHeight-390,rect.bottom+8))+"px";
 }
 function open_color_studio(trigger) {
 	active_color_trigger=trigger;picker_hsl=hex_to_hsl(trigger.dataset.color||"#a78bfaFF");
-	by_id("color-picker-status").textContent="";by_id("color-picker-modal").classList.remove("hidden");update_color_studio();
+	by_id("color-picker-status").textContent="";by_id("color-picker-modal").classList.remove("hidden");
+	position_color_studio(trigger);update_color_studio();
 }
-function close_color_studio(){by_id("color-picker-modal").classList.add("hidden");active_color_trigger=null;}
-function update_square(event) {
-	const rect=by_id("color-square").getBoundingClientRect();
-	picker_hsl.s=Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100));
-	picker_hsl.l=100-Math.max(0,Math.min(100,(event.clientY-rect.top)/rect.height*100));update_color_studio();
+function close_color_studio() {
+	if(color_preview_timer)clearTimeout(color_preview_timer);
+	if(color_save_timer)clearTimeout(color_save_timer);
+	by_id("color-picker-modal").classList.add("hidden");active_color_trigger=null;
 }
-document.addEventListener("click",event=>{const trigger=event.target.closest("[data-color-picker]");if(trigger){open_color_studio(trigger);return;}if(event.target.closest("[data-color-picker-close]"))close_color_studio();});
-by_id("color-square").addEventListener("pointerdown",event=>{by_id("color-square").setPointerCapture(event.pointerId);update_square(event);});
-by_id("color-square").addEventListener("pointermove",event=>{if(event.buttons)update_square(event);});
-by_id("color-hue").addEventListener("input",event=>{picker_hsl.h=Number(event.target.value);update_color_studio();});
-by_id("color-alpha").addEventListener("input",event=>{picker_hsl.a=Number(event.target.value);update_color_studio();});
-for(const [id,key] of [["color-h","h"],["color-s","s"],["color-l","l"],["color-a","a"]])by_id(id).addEventListener("change",event=>{picker_hsl[key]=Math.max(0,Math.min(key==="h"?360:100,Number(event.target.value)||0));update_color_studio();});
-by_id("color-hex").addEventListener("change",event=>{const value=event.target.value.trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)){by_id("color-picker-status").textContent="Enter #RRGGBB or #RRGGBBAA.";update_color_studio();return;}picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();});
-by_id("color-copy").addEventListener("click",async()=>{try {
-		const value=hsl_to_hex(picker_hsl),area=document.createElement("textarea");
-		area.value=value;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();
-		const copied=document.execCommand("copy");area.remove();
-		if(!copied)throw new Error();
-		by_id("color-picker-status").textContent="Copied "+value+".";
-	}catch{by_id("color-picker-status").textContent="Copy unavailable; select the hex field to copy manually.";}});
-by_id("color-paste").addEventListener("click",async()=>{try{const value=(await navigator.clipboard.readText()).trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))throw new Error();picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();by_id("color-picker-status").textContent="Pasted.";}catch{by_id("color-picker-status").textContent="No valid hex colour could be read.";}});
-by_id("color-apply").addEventListener("click",async()=>{
-	if(!active_color_trigger)return;
-	const trigger=active_color_trigger,color=hsl_to_hex(picker_hsl);set_color_trigger(trigger,color);
-	trigger.dispatchEvent(new Event("change",{bubbles:true}));
-	if(trigger.id==="fallback-color"){
-		trigger.disabled=true;
-		try{const result=await api("/api/settings/fallback-color",{method:"PUT",body:JSON.stringify({color})});state.fallback_color=result.fallback_color;by_id("fallback-color-status").textContent="Saved · "+color.toUpperCase();}
-		catch(error){set_color_trigger(trigger,state.fallback_color);by_id("fallback-color-status").textContent="Could not save: "+error.message;}
-		finally{trigger.disabled=false;}
-	}
-	if(trigger.dataset.ruleField==="color"){const rule=state.rules[Number(trigger.dataset.index)];if(rule){rule.color=color;await save_rules(false);}}
-	close_color_studio();
+function color_lighting_request(trigger,color) {
+	const card=trigger.closest(".device-card");
+	if(!card)return null;
+	const device_id=Number(card.querySelector(".apply-color")?.dataset.deviceId);
+	if(!Number.isFinite(device_id))return null;
+	if(trigger.dataset.zoneColor!==undefined)return {path:"/api/openrgb/zone-color",payload:{device_id,zone_id:Number(trigger.dataset.zoneColor),color}};
+	if(trigger.dataset.ledColor!==undefined)return {path:"/api/openrgb/led-color",payload:{device_id,led_id:Number(trigger.dataset.ledColor),color}};
+	return {path:"/api/openrgb/color",payload:{device_id,color}};
+}
+function schedule_color_preview(trigger,color) {
+	if(color_preview_timer)clearTimeout(color_preview_timer);
+	const sequence=++color_preview_sequence;
+	color_preview_timer=setTimeout(async()=>{
+		try {
+			const request=color_lighting_request(trigger,color);
+			if(request)await api(request.path,{method:"POST",body:JSON.stringify(request.payload)});
+			else if(trigger.id==="fallback-color") {
+				const result=await api("/api/settings/fallback-color",{method:"PUT",body:JSON.stringify({color})});
+				state.fallback_color=result.fallback_color;
+				by_id("fallback-color-status").textContent="Saved · "+color.toUpperCase();
+			} else if(trigger.dataset.ruleField==="color") {
+				const rule=state.rules[Number(trigger.dataset.index)];
+				if(rule) {
+					rule.color=color;
+					if(color_save_timer)clearTimeout(color_save_timer);
+					color_save_timer=setTimeout(()=>save_rules(false),250);
+				}
+			}
+			if(sequence===color_preview_sequence)by_id("color-picker-status").textContent="Previewing";
+		} catch(error) {
+			if(sequence===color_preview_sequence)by_id("color-picker-status").textContent="Preview failed: "+error.message;
+		}
+	},90);
+}
+document.addEventListener("click",event=>{
+	const trigger=event.target.closest("[data-color-picker]");
+	if(trigger){open_color_studio(trigger);return;}
+	if(event.target.closest("[data-color-picker-close]")){close_color_studio();return;}
+	if(!event.target.closest(".color-picker-panel")&&!event.target.closest("[data-color-picker]")&&!by_id("color-picker-modal").classList.contains("hidden"))close_color_studio();
 });
+for(const [id,key] of [["color-hue","h"],["color-s","s"],["color-l","l"],["color-alpha","a"]])by_id(id).addEventListener("input",event=>{picker_hsl[key]=Number(event.target.value);update_color_studio();});
+by_id("color-hex").addEventListener("change",event=>{
+	const value=event.target.value.trim().replace(/^#/,"");
+	if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)){by_id("color-picker-status").textContent="Enter #RRGGBB or #RRGGBBAA.";update_color_studio();return;}
+	picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();
+});
+by_id("color-copy").addEventListener("click",()=>{
+	try {
+		const area=document.createElement("textarea");area.value=hsl_to_hex(picker_hsl);area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();
+		if(!document.execCommand("copy"))throw new Error();area.remove();by_id("color-picker-status").textContent="Copied.";
+	} catch {by_id("color-picker-status").textContent="Copy unavailable; select the hex field.";}
+});
+by_id("color-paste").addEventListener("click",async()=>{
+	try {
+		const value=(await navigator.clipboard.readText()).trim().replace(/^#/,"");
+		if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))throw new Error();
+		picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();
+	} catch {by_id("color-picker-status").textContent="No valid hex colour could be read.";}
+});
+window.addEventListener("resize",()=>{if(active_color_trigger)position_color_studio(active_color_trigger);});
+window.addEventListener("scroll",()=>{if(active_color_trigger)position_color_studio(active_color_trigger);},true);
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!by_id("color-picker-modal").classList.contains("hidden"))close_color_studio();});
 
 function create_id() {
