@@ -26,6 +26,7 @@ export class RuleEngine {
 		this.rules = [];
 		this.timer = null;
 		this.running = false;
+		this.test_active = false;
 		this.last_applied = null;
 		this.fallback_color = "#a78bfaFF";
 		this.fallback_intensity = 100;
@@ -163,7 +164,7 @@ export class RuleEngine {
 	}
 
 	async tick() {
-		if (this.running) return;
+		if (this.running || this.test_active) return;
 		this.running = true;
 		try {
 			const metrics = await this.metrics_provider();
@@ -222,6 +223,83 @@ export class RuleEngine {
 			this.running = false;
 		}
 	}
+
+	async test_rule(rule_id, metric_value) {
+		if (this.running) throw new Error("Wait for the current automation cycle to finish, then try again.");
+		const rule = this.rules.find(item => item.id === String(rule_id));
+		if (!rule) throw new Error("The selected rule no longer exists.");
+		const limits = METRIC_LIMITS[rule.metric];
+		const value = Number(metric_value);
+		if (!Number.isFinite(value) || value < limits.min || value > limits.max) throw new Error(`Test value must be between ${limits.min} and ${limits.max}.`);
+		const metrics = await this.metrics_provider();
+		const simulated = structuredClone(metrics);
+		const gpu_fields = {
+			"gpu.temperature_celsius": "temperature_celsius",
+			"gpu.utilization_percent": "utilization_percent",
+			"gpu.memory_used_mib": "memory_used_mib",
+			"gpu.memory_used_percent": "memory_used_percent",
+			"gpu.power_watts": "power_watts",
+			"gpu.fan_speed_percent": "fan_speed_percent",
+			"gpu.graphics_clock_mhz": "graphics_clock_mhz"
+		};
+		if (rule.metric === "cpu.usage_percent") simulated.cpu.usage_percent = value;
+		else if (rule.metric === "memory.used_percent") simulated.memory.used_percent = value;
+		else if (rule.metric === "cpu.load_average_1m") simulated.cpu.load_average[0] = value;
+		else if (rule.metric === "disk.used_percent") simulated.disk.used_percent = value;
+		else if (rule.metric === "network.receive_mib_s") simulated.network.receive_mib_s = value;
+		else if (rule.metric === "network.transmit_mib_s") simulated.network.transmit_mib_s = value;
+		else if (rule.metric === "cpu.temperature_celsius") {
+			let sensor = simulated.temperatures.find(item => /cpu|k10temp|coretemp|package/i.test(`${item.source} ${item.label}`));
+			if (!sensor) simulated.temperatures.push(sensor = { source: "Test", label: "CPU", celsius: value });
+			else sensor.celsius = value;
+		} else if (gpu_fields[rule.metric]) {
+			if (!simulated.gpus.length) simulated.gpus.push({});
+			simulated.gpus[0][gpu_fields[rule.metric]] = value;
+			if (rule.metric === "gpu.memory_used_percent") {
+				simulated.gpus[0].memory_total_mib = 100;
+				simulated.gpus[0].memory_used_mib = value;
+			}
+		}
+		const actual_rules = this.rules;
+		this.rules = [rule];
+		const selected_match = this.resolve(simulated);
+		this.rules = actual_rules;
+		const winner = this.resolve(simulated);
+		if (!selected_match) return { matched: false, winner: winner?.name || null, metric_value: value };
+		const rule_intensity = rule.intensity_mode === "dynamic"
+			? Math.round(Math.max(rule.intensity_min, Math.min(rule.intensity_max, rule.intensity_min + (value - rule.intensity_min_value) / (rule.intensity_max_value - rule.intensity_min_value) * (rule.intensity_max - rule.intensity_min))))
+			: rule.fixed_intensity;
+		const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
+		const output_color = this.color_at_intensity(rule.gradient_stops, rule_intensity);
+		const devices_result = await this.lighting_provider();
+		const devices = devices_result.devices || [];
+		const device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
+		if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
+		this.test_active = true;
+		try {
+			await this.lighting_provider.apply(device.id, rgba_to_rgb(output_color), rule, intensity);
+			this.active_application = { device_id: device.id, target: rule.target, zone_id: rule.zone_id, led_id: rule.led_id, led_ids: rule.led_ids || [] };
+			this.last_applied = null;
+		} catch (error) {
+			this.test_active = false;
+			throw error;
+		}
+		return { matched: true, winner: winner?.name || null, wins: winner?.id === rule.id, metric_value: value, color: output_color, intensity, device: device.name || device.display_name || `Device ${device.id}` };
+	}
+
+	async stop_test() {
+		this.test_active = false;
+		this.last_applied = null;
+		if (this.timer) {
+			await this.tick();
+			return;
+		}
+		if (this.active_application) {
+			await this.apply_fallback(this.active_application.device_id, this.active_application);
+			this.active_application = null;
+		}
+	}
+
 	start() {
 		if (this.timer) return;
 		this.timer = setInterval(() => this.tick(), this.interval_ms);
