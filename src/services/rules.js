@@ -238,7 +238,10 @@ export class RuleEngine {
 		const limits = METRIC_LIMITS[rule.metric];
 		const value = Number(metric_value);
 		if (!Number.isFinite(value) || value < limits.min || value > limits.max) throw new Error(`Test value must be between ${limits.min} and ${limits.max}.`);
-		const metrics = await this.metrics_provider();
+		this.test_active = true;
+		let metrics;
+		try { metrics = await this.metrics_provider(); }
+		catch (error) { this.test_active = false; throw error; }
 		const simulated = structuredClone(metrics);
 		const gpu_fields = {
 			"gpu.temperature_celsius": "temperature_celsius",
@@ -272,13 +275,16 @@ export class RuleEngine {
 		const selected_match = this.resolve(simulated);
 		this.rules = actual_rules;
 		const winner = this.resolve(simulated);
-		if (!selected_match) return { matched: false, winner: winner?.name || null, metric_value: value };
+		if (!selected_match) {
+			this.test_active = false;
+			if (this.timer) await this.tick();
+			return { matched: false, winner: winner?.name || null, metric_value: value };
+		}
 		const rule_intensity = rule.intensity_mode === "dynamic"
 			? Math.round(Math.max(rule.intensity_min, Math.min(rule.intensity_max, rule.intensity_min + (value - rule.intensity_min_value) / (rule.intensity_max_value - rule.intensity_min_value) * (rule.intensity_max - rule.intensity_min))))
 			: rule.fixed_intensity;
 		const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 		const output_color = this.color_at_intensity(rule.gradient_stops, rule_intensity);
-		this.test_active = true;
 		try {
 			const devices_result = await this.lighting_provider();
 			const devices = devices_result.devices || [];
