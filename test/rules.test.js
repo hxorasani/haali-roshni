@@ -124,3 +124,19 @@ test("maps a metric value to dynamic brightness", async () => {
 	await engine.tick();
 	assert.equal(applied[3], 55);
 });
+
+
+test("applies a rule to every selected LED in its zone", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 5 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_rules([{
+		id: "multi-led", metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+		color: "#ff00ff", target: "led", zone_id: 0, led_ids: [2, 4, 6]
+	}]);
+	await engine.tick();
+	assert.deepEqual(applied[1][2].led_ids, [2, 4, 6]);
+});
