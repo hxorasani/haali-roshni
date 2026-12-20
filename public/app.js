@@ -540,6 +540,7 @@ function render_rules() {
 				<span class="rule-priority">#${index + 1}</span>
 				<button class="icon-button rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority" aria-label="Move rule up">↑</button>
 				<button class="icon-button rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority" aria-label="Move rule down">↓</button>
+				<button class="icon-button rule-test-toggle" data-rule-test-toggle="${index}" title="Simulate this rule">Test</button>
 				<button class="icon-button remove-rule" data-index="${index}" title="Remove rule" aria-label="Remove rule">×</button>
 			</div>
 			<p class="rule-summary">${escape_html(rule_summary(rule))}</p>
@@ -574,7 +575,17 @@ function render_rules() {
 				</select></label>
 				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
 				${saved_target_fields(rule, index)}
-			</div></details>
+			</div>
+			<div class="rule-test-panel hidden" data-rule-test-panel="${index}">
+				<div class="rule-test-heading"><strong>Simulate rule behaviour</strong><span>Test values do not change real telemetry or saved settings.</span></div>
+				<div class="rule-test-controls">
+					<label>${escape_html(metric_label(rule.metric))} (${escape_html(metric_limits[rule.metric]?.unit || "value")})<input type="number" step="any" data-rule-test-value="${index}" value="${Number(rule.threshold)}" min="${metric_limits[rule.metric]?.min ?? 0}" max="${metric_limits[rule.metric]?.max ?? 100}"></label>
+					<button type="button" class="primary-button" data-rule-test="${index}">Preview on LEDs</button>
+					<button type="button" class="secondary" data-rule-test-stop>Stop test</button>
+				</div>
+				<p class="rule-test-status muted" data-rule-test-status="${index}">Choose a simulated value, then preview the rule on your lighting.</p>
+			</div>
+		</details>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
 	restore_disclosures(list);
 	update_rules_preview();
@@ -1049,6 +1060,47 @@ document.addEventListener("change",event=>{
 	const palette=gradient_palettes[select.value];if(!palette)return;
 	if(index==="new"){new_rule_gradient_stops=palette.map(([color,position])=>({color:color+"ff",position}));render_new_gradient_editor();}else{target.rule.gradient_stops=palette.map(([color,position])=>({color:color+"ff",position}));render_rules();save_rules(false);}
 	localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));
+});
+document.addEventListener("click", async event => {
+	const toggle = event.target.closest("[data-rule-test-toggle]");
+	if (toggle) {
+		const index = Number(toggle.dataset.ruleTestToggle);
+		const card = toggle.closest(".rule-card");
+		const details = card?.querySelector(".rule-details");
+		const panel = card?.querySelector("[data-rule-test-panel]");
+		if (details) details.open = true;
+		panel?.classList.toggle("hidden");
+		return;
+	}
+	const test = event.target.closest("[data-rule-test]");
+	if (test) {
+		const index = Number(test.dataset.ruleTest);
+		const rule = state.rules[index];
+		const input = by_id("rules-list").querySelector(`[data-rule-test-value="${index}"]`);
+		const status = by_id("rules-list").querySelector(`[data-rule-test-status="${index}"]`);
+		if (!rule || !input || !status) return;
+		test.disabled = true;
+		status.textContent = "Applying simulated value…";
+		try {
+			const result = await api("/api/automation/test", { method: "POST", body: JSON.stringify({ rule_id: rule.id, metric_value: Number(input.value) }) });
+			if (!result.matched) status.textContent = "This value does not match the rule. No test colour was applied.";
+			else if (!result.wins) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. ${result.winner} has higher priority in normal automation.`;
+			else status.textContent = `Matched — previewing ${result.color} at ${result.intensity}% on ${result.device}. Normal automation is paused until you stop the test.`;
+		} catch (error) { status.textContent = "Test failed: " + error.message; }
+		finally { test.disabled = false; }
+		return;
+	}
+	if (event.target.closest("[data-rule-test-stop]")) {
+		const button = event.target.closest("[data-rule-test-stop]");
+		button.disabled = true;
+		const status = button.closest(".rule-test-panel")?.querySelector(".rule-test-status");
+		try {
+			await api("/api/automation/test/stop", { method: "POST", body: "{}" });
+			if (status) status.textContent = "Test stopped. Normal automation or fallback lighting has been restored.";
+		} catch (error) { if (status) status.textContent = "Could not stop test: " + error.message; }
+		finally { button.disabled = false; }
+		return;
+	}
 });
 document.addEventListener("click",event=>{
 	const restore=event.target.closest("[data-gradient-restore],[data-new-gradient-restore]");if(restore){const index=restore.hasAttribute("data-new-gradient-restore")?"new":restore.dataset.gradientRestore,saved=gradient_custom_memory[index==="new"?"new":state.rules[Number(index)]?.id];if(!saved)return;if(index==="new"){new_rule_gradient_stops=saved.map(stop=>({...stop}));render_new_gradient_editor();}else{state.rules[Number(index)].gradient_stops=saved.map(stop=>({...stop}));render_rules();save_rules(false);}return;}
