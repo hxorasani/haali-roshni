@@ -157,6 +157,8 @@ export class RuleEngine {
 	async apply_fallback_to_all_devices() {
 		const result = await this.lighting_provider();
 		const devices = result.devices || [];
+		this.active_application = null;
+		this.last_applied = null;
 		const applied = [];
 		for (const device of devices) {
 			const intensity = this.fallback_intensity;
