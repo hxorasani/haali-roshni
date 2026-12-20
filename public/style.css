@@ -186,3 +186,4 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .led-choice span, .led-choice strong, .led-choice small { display: block; }
 .led-choice strong { color: #edf0f7; font-size: 10px; }
 .led-choice small { margin-top: 2px; color: var(--muted); font-size: 9px; }
+\n#rule-fixed-field { display: grid; }\n#rule-fixed-field.hidden { display: none; }\n
