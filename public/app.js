@@ -178,13 +178,13 @@ async function refresh_devices() {
 			const zones = device.zones.map((zone, zone_id) => `
 				<div class="lighting-row zone-control ${zone.leds_count ? "" : "unavailable"}">
 					<div class="lighting-label"><strong>${escape_html(zone.name)}</strong><span>${zone.leds_count} LEDs</span></div>
-					<input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:zone:${zone_id}`)}" data-zone-color="${zone_id}" style="--swatch:${lighting_value(`${device.id}:zone:${zone_id}`)}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
+					<button type="button" class="color-picker-trigger" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:zone:${zone_id}`)}" data-zone-color="${zone_id}" style="--swatch:${lighting_value(`${device.id}:zone:${zone_id}`)}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}></button>
 					<button data-zone-id="${zone_id}" class="apply-zone" ${zone.leds_count ? "" : "disabled"}>Apply zone</button>
 				</div>`).join("");
 			const leds = device.leds.map((led, led_id) => `
 				<div class="led-control">
 					<span class="led-number">LED ${led_id + 1}</span>
-					<input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:led:${led_id}`)}" data-led-color="${led_id}" style="--swatch:${lighting_value(`${device.id}:led:${led_id}`)}" aria-label="Colour for LED ${led_id + 1}">
+					<button type="button" class="color-picker-trigger" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:led:${led_id}`)}" data-led-color="${led_id}" style="--swatch:${lighting_value(`${device.id}:led:${led_id}`)}" aria-label="Colour for LED ${led_id + 1}"></button>
 					<button class="apply-led secondary" data-led-id="${led_id}" aria-label="Apply colour to LED ${led_id + 1}">Apply</button>
 				</div>`).join("");
 			return `
@@ -192,7 +192,7 @@ async function refresh_devices() {
 					<div class="device-heading"><div><h3>${escape_html(device.display_name || device.name)}</h3><p>${escape_html(device.vendor)} · ${device.leds.length} LEDs · ${device.zones.length} zones</p></div><span class="tag online-tag">Connected</span></div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Whole device</strong><span>Set every LED to the same colour</span></div></div>
-						<div class="lighting-row"><input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:device`)}" id="device-color-${device.id}" style="--swatch:${lighting_value(`${device.id}:device`)}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
+						<div class="lighting-row"><button type="button" class="color-picker-trigger" data-color-picker data-lighting-color data-device-color data-color="${lighting_value(`${device.id}:device`)}" id="device-color-${device.id}" style="--swatch:${lighting_value(`${device.id}:device`)}" aria-label="Whole device colour"></button><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
 					</div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Zones</strong><span>Change one lighting zone at a time</span></div></div>
