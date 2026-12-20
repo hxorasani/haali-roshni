@@ -40,13 +40,21 @@ export class RuleEngine {
 				? threshold_max
 				: ["<", "<="].includes(operator) ? threshold : metric_limits.max;
 			if (default_max <= default_min) default_min = metric_limits.min, default_max = metric_limits.max;
-			const intensity_min_value = Number(rule.intensity_min_value ?? default_min);
-			const intensity_max_value = Number(rule.intensity_max_value ?? default_max);
+			const requested_intensity_min = Number(rule.intensity_min_value ?? default_min);
+			const requested_intensity_max = Number(rule.intensity_max_value ?? default_max);
+			let intensity_min_value = Number.isFinite(requested_intensity_min)
+				? Math.max(metric_limits.min, Math.min(metric_limits.max, requested_intensity_min)) : default_min;
+			let intensity_max_value = Number.isFinite(requested_intensity_max)
+				? Math.max(metric_limits.min, Math.min(metric_limits.max, requested_intensity_max)) : default_max;
+			if (intensity_max_value <= intensity_min_value) {
+				intensity_min_value = default_min;
+				intensity_max_value = default_max;
+			}
 			const intensity_min = Number(rule.intensity_min ?? 10);
 			const intensity_max = Number(rule.intensity_max ?? 100);
 			const fixed_intensity = Number(rule.fixed_intensity ?? 100);
 			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
-			if (!metric || !operator || !in_metric_range(threshold) || !color || (["between", "outside"].includes(operator) && (!in_metric_range(threshold_max) || threshold_max <= threshold)) || !in_metric_range(intensity_min_value) || !in_metric_range(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_min > 100 || intensity_max < 0 || intensity_max > 100 || intensity_max < intensity_min || !Number.isFinite(fixed_intensity) || fixed_intensity < 0 || fixed_intensity > 100) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
+			if (!metric || !operator || !in_metric_range(threshold) || !color || (["between", "outside"].includes(operator) && (!in_metric_range(threshold_max) || threshold_max <= threshold)) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_min > 100 || intensity_max < 0 || intensity_max > 100 || intensity_max < intensity_min || !Number.isFinite(fixed_intensity) || fixed_intensity < 0 || fixed_intensity > 100) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
 			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!led_ids.length || led_ids.some(id => id < 0)))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
 			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
 			return {
