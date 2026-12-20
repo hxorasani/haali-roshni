@@ -136,7 +136,6 @@ export class RuleEngine {
 		const intensity = Number(value);
 		if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Automation intensity must be between 0 and 100.");
 		this.automation_intensity = intensity;
-		this.fallback_devices.clear();
 		this.last_applied = null;
 		this.request_rerun();
 	}
@@ -161,9 +160,9 @@ export class RuleEngine {
 		const devices = result.devices || [];
 		const applied = [];
 		for (const device of devices) {
-			const intensity = Math.round(this.fallback_intensity * this.automation_intensity / 100);
+			const intensity = this.fallback_intensity;
 			const output = await this.apply_fallback(device.id, { target: "device" });
-			this.fallback_devices.set(device.id, `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`);
+			this.fallback_devices.set(device.id, `${this.fallback_color}:${this.fallback_intensity}`);
 			applied.push({ device_id: device.id, device: device.name, fallback: "sent", color: this.fallback_color.slice(0, 7), intensity, output });
 		}
 		this.last_cycle = { status: "fallback-applied", at: new Date().toISOString(), stage: "fallback-complete", devices: applied, error: null };
@@ -245,7 +244,7 @@ export class RuleEngine {
 				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
 				const fallback_output = await this.apply_fallback(device.id, { target: "device" });
 				const device_status = this.last_cycle.devices.find(item => item.device_id === device.id);
-				if (device_status) Object.assign(device_status, { fallback: "sent", fallback_color: this.fallback_color.slice(0, 7), fallback_intensity: Math.round(this.fallback_intensity * this.automation_intensity / 100), output: fallback_output });
+				if (device_status) Object.assign(device_status, { fallback: "sent", fallback_color: this.fallback_color.slice(0, 7), fallback_intensity: this.fallback_intensity, output: fallback_output });
 				this.fallback_devices.set(device.id, fallback_signature);
 				fallback_changed = true;
 			}
@@ -279,7 +278,13 @@ export class RuleEngine {
 			const intensity = Math.round((raw_gradient ? gradient_alpha : rule_intensity) * this.automation_intensity / 100);
 			const rgb_color = output_color.slice(0, 7);
 			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, rgb_color, intensity].join(":");
-			if (signature === this.last_applied) return;
+			if (signature === this.last_applied) {
+				this.last_cycle.status = "success";
+				this.last_cycle.stage = "unchanged-rule";
+				this.last_cycle.winner = { id: winner.id, name: winner.name, device_id: device.id, target: winner.target, color: rgb_color, intensity };
+				this.last_cycle.completed_at = new Date().toISOString();
+				return;
+			}
 			if (this.active_application) {
 				const previous = this.active_application;
 				if (previous.device_id !== device.id || previous.target !== winner.target || previous.zone_id !== winner.zone_id || previous.led_id !== winner.led_id || JSON.stringify(previous.led_ids || []) !== JSON.stringify(winner.led_ids || [])) {
