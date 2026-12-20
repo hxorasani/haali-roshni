@@ -34,6 +34,8 @@ export class RuleEngine {
 		this.automation_intensity = 100;
 		this.active_application = null;
 		this.fallback_devices = new Map();
+		this.last_cycle = { status: "not-run", at: null, stage: "startup", devices: [], error: null };
+		this.rerun_requested = false;
 	}
 
 	set_rules(rules) {
@@ -120,11 +122,13 @@ export class RuleEngine {
 		this.fallback_intensity = Math.round(parseInt(normalized.slice(6, 8), 16) / 255 * 100);
 		this.fallback_devices.clear();
 		this.last_applied = null;
+		this.request_rerun();
 	}
 
 	invalidate_lighting_state() {
 		this.fallback_devices.clear();
 		this.last_applied = null;
+		this.request_rerun();
 	}
 
 	set_automation_intensity(value) {
@@ -133,6 +137,50 @@ export class RuleEngine {
 		this.automation_intensity = intensity;
 		this.fallback_devices.clear();
 		this.last_applied = null;
+		this.request_rerun();
+	}
+
+	request_rerun() {
+		if (this.running) this.rerun_requested = true;
+	}
+
+	get_status() {
+		return {
+			running: this.running,
+			test_active: this.test_active,
+			automation_intensity: this.automation_intensity,
+			fallback_color: this.fallback_color,
+			fallback_intensity: this.fallback_intensity,
+			last_cycle: structuredClone(this.last_cycle)
+		};
+	}
+
+	async apply_fallback_to_all_devices() {
+		const result = await this.lighting_provider();
+		const devices = result.devices || [];
+		const applied = [];
+		for (const device of devices) {
+			const intensity = Math.round(this.fallback_intensity * this.automation_intensity / 100);
+			const output = await this.apply_fallback(device.id, { target: "device" });
+			this.fallback_devices.set(device.id, `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`);
+			applied.push({ device_id: device.id, device: device.name, color: this.fallback_color.slice(0, 7), intensity, output });
+		}
+		this.last_cycle = { status: "fallback-applied", at: new Date().toISOString(), stage: "fallback-complete", devices: applied, error: null };
+		return this.get_status();
+	}
+
+	async refresh_lighting({ automation_enabled = true } = {}) {
+		this.fallback_devices.clear();
+		this.last_applied = null;
+		if (this.test_timeout) clearTimeout(this.test_timeout);
+		this.test_timeout = null;
+		this.test_active = false;
+		if (automation_enabled) {
+			if (this.running) this.rerun_requested = true;
+			else await this.tick();
+			return this.get_status();
+		}
+		return this.apply_fallback_to_all_devices();
 	}
 
 	apply_fallback(device_id, target) {
@@ -174,8 +222,10 @@ export class RuleEngine {
 	async tick() {
 		if (this.running || this.test_active) return;
 		this.running = true;
+		this.last_cycle = { status: "running", at: new Date().toISOString(), stage: "metrics", devices: [], error: null };
 		try {
 			const metrics = await this.metrics_provider();
+			this.last_cycle.stage = "device-discovery";
 			const winner = this.resolve(metrics);
 			const devices_result = await this.lighting_provider();
 			const devices = devices_result.devices || [];
@@ -184,10 +234,14 @@ export class RuleEngine {
 				if (!current_ids.has(device_id)) this.fallback_devices.delete(device_id);
 			}
 			let fallback_changed = false;
+			this.last_cycle.devices = devices.map(device => ({ device_id: device.id, device: device.name, fallback: "pending" }));
 			for (const device of devices) {
+				this.last_cycle.stage = `fallback-device-${device.id}`;
 				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`;
 				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
-				await this.apply_fallback(device.id, { target: "device" });
+				const fallback_output = await this.apply_fallback(device.id, { target: "device" });
+				const device_status = this.last_cycle.devices.find(item => item.device_id === device.id);
+				if (device_status) Object.assign(device_status, { fallback: "sent", fallback_color: this.fallback_color.slice(0, 7), fallback_intensity: Math.round(this.fallback_intensity * this.automation_intensity / 100), output: fallback_output });
 				this.fallback_devices.set(device.id, fallback_signature);
 				fallback_changed = true;
 			}
@@ -196,6 +250,7 @@ export class RuleEngine {
 				this.last_applied = null;
 			}
 			if (!winner) {
+				this.last_cycle.stage = "no-matching-rule";
 				if (this.active_application) {
 					const previous = this.active_application;
 					if (!current_ids.has(previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
@@ -205,6 +260,7 @@ export class RuleEngine {
 				this.last_applied = null;
 				return;
 			}
+			this.last_cycle.stage = "apply-winning-rule";
 			const device = devices.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 			const rule_intensity = winner.intensity_mode === "dynamic"
@@ -227,11 +283,22 @@ export class RuleEngine {
 			await this.lighting_provider.apply(device.id, rgb_color, { ...winner, device_snapshot: device }, intensity, device);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
 			this.last_applied = signature;
+			this.last_cycle.status = "success";
+			this.last_cycle.stage = "complete";
+			this.last_cycle.winner = { id: winner.id, name: winner.name, device_id: device.id, target: winner.target, color: rgb_color, intensity };
+			this.last_cycle.completed_at = new Date().toISOString();
 		} catch (error) {
 			this.last_applied = null;
-			this.logger.warn(`Automation cycle skipped: ${error.message}`);
+			this.last_cycle.status = "error";
+			this.last_cycle.error = error.message;
+			this.last_cycle.failed_at = new Date().toISOString();
+			this.logger.error(`[automation] cycle failed at ${this.last_cycle.stage}: ${error.stack || error.message}`);
 		} finally {
 			this.running = false;
+			if (this.rerun_requested && !this.test_active) {
+				this.rerun_requested = false;
+				setImmediate(() => this.tick());
+			}
 		}
 	}
 
