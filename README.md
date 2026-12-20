@@ -4,10 +4,10 @@ A self-hosted hardware monitoring, RGB lighting control, and automation dashboar
 
 ## Features
 
-- Live CPU usage, load averages, memory use, temperatures from Linux hwmon, and NVIDIA GPU telemetry from `nvidia-smi`.
+- Live CPU usage and load averages, memory and root-filesystem use, network throughput, temperatures from Linux hwmon, and NVIDIA GPU telemetry including power draw, fan speed, graphics clock, and VRAM use from `nvidia-smi`.
 - OpenRGB SDK discovery and basic per-device colour control.
 - Independent brightness controls for manual lighting, fallback lighting, and automation rules.
-- Automation rules for CPU and memory usage, CPU/GPU temperatures, GPU utilization, and GPU memory usage, including range conditions and quick-start presets.
+- Automation rules for CPU and memory usage, CPU/GPU temperatures, GPU utilization, power draw, fan speed, graphics clock, VRAM use, CPU load average, root-disk use, and network throughput, including range conditions and quick-start presets.
 - Browser dashboard for use from another device on the LAN.
 - systemd installation that starts at boot, runs without a graphical login, and automatically restarts after failures.
 
@@ -68,7 +68,7 @@ OpenRGB is optional. If it is stopped or unavailable, telemetry and the rest of 
 
 ## Automation
 
-Rules can match CPU usage, memory usage, detected CPU temperature sensors, first NVIDIA GPU temperature/utilization/memory use, and can use above/below/equal/between/outside conditions. Rules can target a whole device, zone, or individual LED. Higher priority wins. Quick-start presets are available. Automation is disabled by default and only runs after explicitly enabling it in the dashboard. The automation intensity setting is persisted on the server and scales automation rule output only, in combination with each rule's own brightness. The fallback colour's alpha byte is treated as its own brightness level; it is not sent as transparency because OpenRGB LEDs do not support alpha. Manual device, zone, and LED colours are not affected by either automation or fallback intensity.
+Rules can match CPU usage and load average, memory usage, detected CPU temperature sensors, first NVIDIA GPU temperature/utilization/power draw/fan speed/graphics clock/VRAM use, root-filesystem usage, and network receive/transmit rates. Metrics that the host or GPU driver cannot provide are treated as unavailable and do not match rules. Rules can use above/below/equal/between/outside conditions. Rules can target a whole device, zone, or individual LED. Higher priority wins. Quick-start presets are available. Automation is disabled by default and only runs after explicitly enabling it in the dashboard. The automation intensity setting is persisted on the server and scales automation rule output only, in combination with each rule's own brightness. The fallback colour's alpha byte is treated as its own brightness level; it is not sent as transparency because OpenRGB LEDs do not support alpha. Manual device, zone, and LED colours are not affected by either automation or fallback intensity.
 
 ## Security
 
