@@ -168,7 +168,12 @@ async function load_intensity() {
 function update_intensity_label() {
 	const value = Number(by_id("global-intensity").value);
 	by_id("intensity-value").textContent = `${value}%`;
-	by_id("intensity-status").textContent = value === 100 ? "Full brightness" : value === 0 ? "RGB output off" : `Brightness limited to ${value}%`;
+	by_id("intensity-status").textContent = value === 100 ? "Full brightness" : value === 0 ? "RGB output off" : `Master output set to ${value}%`;
+	document.querySelectorAll("[data-intensity-preset]").forEach(button => {
+		const active = Number(button.dataset.intensityPreset) === value;
+		button.classList.toggle("active", active);
+		button.setAttribute("aria-pressed", String(active));
+	});
 }
 async function reapply_saved_lighting() {
 	for (const [key, color] of Object.entries(lighting_values)) {
@@ -756,6 +761,14 @@ by_id("global-intensity").addEventListener("change", () => {
 	intensity_timer = null;
 	save_intensity(Number(by_id("global-intensity").value));
 });
+document.querySelectorAll("[data-intensity-preset]").forEach(button => button.addEventListener("click", () => {
+	const value = Number(button.dataset.intensityPreset);
+	by_id("global-intensity").value = value;
+	update_intensity_label();
+	if (intensity_timer) clearTimeout(intensity_timer);
+	intensity_timer = null;
+	save_intensity(value);
+}));
 by_id("refresh-devices").addEventListener("click", refresh_devices);
 by_id("add-rule").addEventListener("click", async () => {
 	const target = by_id("rule-target").value;
