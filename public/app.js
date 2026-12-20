@@ -738,7 +738,7 @@ async function save_intensity(value) {
 				const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: next_value }) });
 				state.intensity = result.intensity;
 				by_id("intensity-status").textContent = `Applied · ${result.intensity}%`;
-				await reapply_saved_lighting();
+				if (!by_id("automation-enabled").checked) await reapply_saved_lighting();
 			} catch (error) {
 				by_id("intensity-status").textContent = `Could not apply: ${error.message}`;
 			}
