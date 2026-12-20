@@ -42,11 +42,11 @@
 				<details class="global-section" data-persist-key="section-sensors" open><summary><span><strong>Temperatures</strong></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">HARDWARE SENSORS</p><h2>Temperatures</h2></div></section>
 				<section class="panel sensor-panel" id="temperatures"><p class="muted">Waiting for sensor data…</p></section>
 </div></details>
-				<details class="global-section" data-persist-key="section-global-lighting" open><summary><span><strong>Global lighting</strong><small>Master brightness and fallback colour</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div><strong id="intensity-value">100%</strong></section>
+				<details class="global-section" data-persist-key="section-global-lighting" open><summary><span><strong>Global lighting</strong><small>Master brightness and fallback colour</small></span><span class="section-header-status" id="header-intensity-value">100%</span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">GLOBAL LIGHTING</p><h2>Master intensity</h2></div></section>
 				<section class="panel intensity-panel">
 					<div class="master-intensity-heading">
 						<div class="intensity-copy"><strong>Master brightness</strong><span>Sets the output level for every RGB colour, without changing your saved colours or automation rules.</span></div>
-						<div class="intensity-readout"><strong id="intensity-value">100%</strong><span>OUTPUT LEVEL</span></div>
+						<div class="intensity-readout"><strong id="intensity-readout-value">100%</strong><span>OUTPUT LEVEL</span></div>
 					</div>
 					<div class="intensity-control">
 						<div class="intensity-slider"><span>OFF</span><input id="global-intensity" type="range" min="0" max="100" step="1" value="100" aria-label="Master RGB brightness"><span>MAX</span></div>
@@ -61,10 +61,10 @@
 					</div>
 				</section>
 </div></details>
-				<details class="global-section" data-persist-key="section-devices" open><summary><span><strong>OpenRGB devices</strong><small>Device, zone and LED controls</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div><button id="refresh-devices" class="secondary">Refresh devices</button></section>
+				<details class="global-section" data-persist-key="section-devices" open><summary><span><strong>OpenRGB devices</strong><small>Device, zone and LED controls</small></span><button type="button" id="refresh-devices" class="section-header-action">Refresh</button><span class="section-chevron">⌄</span></summary><div class="global-section-content">								<section class="section-heading second-heading"><div><p class="eyebrow">LIGHTING</p><h2>OpenRGB devices</h2></div></section>
 				<section id="devices" class="device-list"><article class="panel integration"><div><h3>OpenRGB</h3><p>Checking local SDK server at 127.0.0.1:6742…</p></div></article></section>
 </div></details>
-				<details class="global-section" data-persist-key="section-automation" open><summary><span><strong>Status lighting rules</strong><small>Automatic lighting based on system metrics</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div><label class="toggle"><input id="automation-enabled" type="checkbox"><span>Enable rules</span></label></section>
+				<details class="global-section" data-persist-key="section-automation" open><summary><span><strong>Status lighting rules</strong><small>Automatic lighting based on system metrics</small></span><label class="toggle section-header-toggle"><input id="automation-enabled" type="checkbox"><span>Enable</span></label><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading second-heading"><div><p class="eyebrow">AUTOMATION</p><h2>Status lighting rules</h2></div></section>
 				<section class="panel rules-panel">
 					<p class="muted">Create rules such as “when GPU temperature reaches 75°C, turn a selected zone orange”. Changes save automatically. Higher priority rules win. Automation is off by default.</p>
 					<details class="rule-creator" data-persist-key="create-rule">
