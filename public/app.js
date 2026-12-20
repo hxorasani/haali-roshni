@@ -275,6 +275,21 @@ function save_rules(show_message = true) {
 	});
 	return rules_save_queue;
 }
+function dynamic_range_editor(rule, index) {
+	const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
+	const min_value = rule.intensity_range_custom ? rule.intensity_min_value : range.minimum;
+	const max_value = rule.intensity_range_custom ? rule.intensity_max_value : range.maximum;
+	return '<div class="rule-intensity-range"><div class="compact-section-heading"><strong>Brightness curve</strong><button type="button" class="text-button use-condition-range" data-index="' + index + '">Reset</button></div>' +
+		'<p class="muted">Metric range → brightness. Defaults to the condition range.</p>' +
+		'<div class="dual-range" data-dual-range style="--range-start:' + ((min_value - range.limits.min) / (range.limits.max - range.limits.min) * 100) + '%;--range-end:' + ((max_value - range.limits.min) / (range.limits.max - range.limits.min) * 100) + '%;">' +
+		'<div class="dual-range-track"><span></span></div>' +
+		'<input type="range" aria-label="Metric at minimum brightness" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-range-endpoint="min" data-index="' + index + '" value="' + min_value + '">' +
+		'<input type="range" aria-label="Metric at maximum brightness" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-range-endpoint="max" data-index="' + index + '" value="' + max_value + '"></div>' +
+		'<div class="range-endpoints"><label><span>Metric low</span><input type="number" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-rule-field="intensity_min_value" data-index="' + index + '" value="' + min_value + '"></label>' +
+		'<label><span>Metric high</span><input type="number" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-rule-field="intensity_max_value" data-index="' + index + '" value="' + max_value + '"></label></div>' +
+		'<div class="brightness-endpoints"><label><span>Brightness low</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_min" data-index="' + index + '" value="' + (rule.intensity_min ?? 10) + '"></label>' +
+		'<label><span>Brightness high</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="' + index + '" value="' + (rule.intensity_max ?? 100) + '"></label></div></div>';
+}
 function render_rules() {
 	const list = by_id("rules-list");
 	list.innerHTML = state.rules.length ? state.rules.map((rule, index) => `
@@ -305,32 +320,48 @@ function render_rules() {
 				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
 				<label>Intensity mode<select data-rule-field="intensity_mode" data-index="${index}"><option value="fixed" ${rule.intensity_mode !== "dynamic" ? "selected" : ""}>Fixed brightness</option><option value="dynamic" ${rule.intensity_mode === "dynamic" ? "selected" : ""}>Dynamic brightness</option></select></label>
 				${rule.intensity_mode !== "dynamic" ? `<label>Fixed brightness (%)<input type="number" min="0" max="100" data-rule-field="fixed_intensity" data-index="${index}" value="${rule.fixed_intensity ?? 100}"></label>` : ""}
-				${rule.intensity_mode === "dynamic" ? (() => {
-					const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
-					const min_value = rule.intensity_range_custom ? rule.intensity_min_value : range.minimum;
-					const max_value = rule.intensity_range_custom ? rule.intensity_max_value : range.maximum;
-					return `<div class="rule-intensity-range"><strong>Brightness follows the metric</strong><small>By default, this uses the same range as the condition. You can adjust it independently.</small>
-					<label>${metric_label(rule.metric)} at minimum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_min_value" data-index="${index}" value="${min_value}"></label>
-					<label>${metric_label(rule.metric)} at maximum brightness<input type="number" min="${range.limits.min}" max="${range.limits.max}" step="${range.limits.step}" data-rule-field="intensity_max_value" data-index="${index}" value="${max_value}"></label>
-					<button type="button" class="secondary use-condition-range" data-index="${index}">Use condition range</button></div>
-					<label>Brightness at minimum (%)<input type="number" min="0" max="100" step="1" data-rule-field="intensity_min" data-index="${index}" value="${rule.intensity_min ?? 10}"></label>
-					<label>Brightness at maximum (%)<input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="${index}" value="${rule.intensity_max ?? 100}"></label>`;
-				})() : ""}
+				${rule.intensity_mode === "dynamic" ? dynamic_range_editor(rule, index) : ""}
 				<label>Target<select data-rule-field="target" data-index="${index}">
 					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>All LEDs on device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Entire zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>One LED in a zone</option>
 				</select></label>
 				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
 				${saved_target_fields(rule, index)}
-			</div>
 			</div></details>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
+	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("input", () => {
+		const index = Number(input.dataset.index), rule = state.rules[index];
+		const control = input.closest("[data-dual-range]");
+		const low = control.querySelector('[data-range-endpoint="min"]');
+		const high = control.querySelector('[data-range-endpoint="max"]');
+		if (input.dataset.rangeEndpoint === "min" && Number(low.value) > Number(high.value)) high.value = low.value;
+		if (input.dataset.rangeEndpoint === "max" && Number(high.value) < Number(low.value)) low.value = high.value;
+		const minimum = Number(low.value), maximum = Number(high.value);
+		const bounds = metric_limits[rule.metric];
+		control.style.setProperty("--range-start", ((minimum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
+		control.style.setProperty("--range-end", ((maximum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
+		rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
+		const card = input.closest(".rule-card");
+		card.querySelector('[data-rule-field="intensity_min_value"]').value = minimum;
+		card.querySelector('[data-rule-field="intensity_max_value"]').value = maximum;
+	}));
+	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("change", async () => save_rules(false)));
 	list.querySelectorAll("[data-rule-field]").forEach(input => input.addEventListener("change", async () => {
 		const rule = state.rules[Number(input.dataset.index)];
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (input.type === "number" && !Number.isFinite(rule[field])) return;
-		if (["intensity_min_value", "intensity_max_value"].includes(field)) rule.intensity_range_custom = true;
+		if (["intensity_min_value", "intensity_max_value"].includes(field)) {
+			rule.intensity_range_custom = true;
+			const range = input.closest(".rule-intensity-range")?.querySelector("[data-dual-range]");
+			if (range) {
+				const slider = range.querySelector(field === "intensity_min_value" ? '[data-range-endpoint="min"]' : '[data-range-endpoint="max"]');
+				if (slider) slider.value = input.value;
+				const low = range.querySelector('[data-range-endpoint="min"]'), high = range.querySelector('[data-range-endpoint="max"]');
+				range.style.setProperty("--range-start", ((Number(low.value) - Number(low.min)) / (Number(low.max) - Number(low.min)) * 100) + "%");
+				range.style.setProperty("--range-end", ((Number(high.value) - Number(high.min)) / (Number(high.max) - Number(high.min)) * 100) + "%");
+			}
+		}
 		if (field === "led_ids") { const group = input.closest(".rule-led-options"); rule.led_ids = [...group.querySelectorAll("input:checked")].map(item => Number(item.value)); rule.led_id = rule.led_ids[0] ?? null; }
 		if (field === "new_led_ids") return;
 		if (field === "device_id" && input.value === "") rule.device_id = null;
