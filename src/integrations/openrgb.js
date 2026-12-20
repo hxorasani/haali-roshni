@@ -147,11 +147,11 @@ export class OpenRgb {
 					let version=0;
 					try{const response=await connection.request(0,PACKET.protocol_version,payload,450);if(response.payload.length>=4)version=Math.min(SDK_VERSION,response.payload.readUInt32LE(0));}catch{}
 					this.protocol_version=version;
-					connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\\0"));
+					connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\0"));
 				}
 				return await callback(connection,this.protocol_version ?? 0);
 			}catch(error){
-				if(connection?.closed||error.code==="ECONNRESET"||error.code==="EPIPE"||/timed out|invalid packet|connection closed/i.test(error.message)){
+				if(connection?.closed||error.code==="ECONNRESET"||error.code==="EPIPE"||/timed out|did not respond in time|invalid packet|connection closed/i.test(error.message)){
 					connection?.destroy();
 					if(this.connection===connection){this.connection=null;this.protocol_version=null;}
 				}
