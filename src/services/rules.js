@@ -183,7 +183,7 @@ export class RuleEngine {
 	}
 
 	apply_fallback(device_id, target) {
-		const intensity = Math.round(this.fallback_intensity * this.automation_intensity / 100);
+		const intensity = this.fallback_intensity;
 		return this.lighting_provider.apply(device_id, this.fallback_color.slice(0, 7), target, intensity);
 	}
 
@@ -240,7 +240,7 @@ export class RuleEngine {
 			this.last_cycle.devices = devices.map(device => ({ device_id: device.id, device: device.name, fallback: "pending" }));
 			for (const device of devices) {
 				this.last_cycle.stage = `fallback-device-${device.id}`;
-				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`;
+				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}`;
 				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
 				const fallback_output = await this.apply_fallback(device.id, { target: "device" });
 				const device_status = this.last_cycle.devices.find(item => item.device_id === device.id);
