@@ -502,6 +502,9 @@ function gradient_css(stops) {
 	if (ordered.length === 1) return `linear-gradient(90deg,${ordered[0].color.slice(0, 7)} 0%,${ordered[0].color.slice(0, 7)} 100%)`;
 	return "linear-gradient(90deg," + ordered.map(stop => `${stop.color.slice(0, 7)} ${stop.position}%`).join(",") + ")";
 }
+const gradient_memory_key = "haali_roshni_gradient_custom_v1";
+let gradient_custom_memory = (() => { try { return JSON.parse(localStorage.getItem(gradient_memory_key) || "{}"); } catch { return {}; } })();
+
 function render_new_gradient_editor() {
 	const container = by_id("new-gradient-stops"); if (!container) return;
 	const stops = new_rule_gradient_stops;
@@ -1010,8 +1013,6 @@ by_id("rules-list").addEventListener("change", event => {
 		render_rules(); save_rules(false);
 	}
 });
-const gradient_memory_key = "haali_roshni_gradient_custom_v1";
-let gradient_custom_memory = (() => { try { return JSON.parse(localStorage.getItem(gradient_memory_key) || "{}"); } catch { return {}; } })();
 function remember_gradient_custom(rule,key=rule.id) { gradient_custom_memory[key] = rule.gradient_stops.map(stop => ({...stop})); localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory)); }
 function gradient_color_at(stops,position) {
 	const ordered=[...stops].sort((left,right)=>left.position-right.position);
