@@ -398,7 +398,7 @@ footer { margin-top:22px; }
 .global-section > summary > span:first-child { flex:0 1 auto; min-width:110px; }
 .section-preview { display:flex; align-items:center; justify-content:flex-end; flex:1 1 auto; flex-wrap:wrap; gap:5px 12px; min-width:0; margin-left:auto; padding:0 4px; }
 .section-preview span { overflow:hidden; max-width:180px; color:#aeb8c8; font-size:10px; font-weight:550; font-variant-numeric:tabular-nums; text-overflow:ellipsis; white-space:nowrap; }
-.global-section[open] > summary .section-preview { opacity:.72; }
+ .global-section[open] > summary .section-preview { display:none; }
 .global-section > summary .section-header-status { flex:0 0 auto; margin-left:0; }
 .global-section > summary .section-header-action,
 .global-section > summary .section-header-toggle { flex:0 0 auto; margin-left:0; }
