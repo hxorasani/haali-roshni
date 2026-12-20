@@ -271,7 +271,7 @@ function render_rules() {
 				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
 				<label>Colour<input type="color" data-rule-field="color" data-index="${index}" value="${rule.color}"></label>
 				<label>Target<select data-rule-field="target" data-index="${index}">
-					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>Whole device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Specific zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>Individual LED</option>
+					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>All LEDs on device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Entire zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>One LED in a zone</option>
 				</select></label>
 				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
 				${saved_target_fields(rule, index)}
