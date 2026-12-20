@@ -357,14 +357,15 @@ function render_rules() {
 		}
 		if (field === "metric") {
 			const limits = metric_limits[rule.metric];
-			for (const key of ["threshold", "threshold_max", "intensity_min_value", "intensity_max_value"]) {
+			for (const key of ["threshold", "threshold_max"]) {
 				if (rule[key] !== undefined) rule[key] = Math.max(limits.min, Math.min(limits.max, Number(rule[key])));
 			}
 		}
-		if (field === "operator" || field === "threshold" || field === "threshold_max") {
+		if (["metric", "operator", "threshold", "threshold_max"].includes(field)) {
 			const range = metric_range(rule.metric, rule.operator, rule.threshold, rule.threshold_max);
-			if (rule.intensity_min_value === undefined) rule.intensity_min_value = range.minimum;
-			if (rule.intensity_max_value === undefined) rule.intensity_max_value = range.maximum;
+			rule.intensity_min_value = range.minimum;
+			rule.intensity_max_value = range.maximum;
+			rule.intensity_range_custom = false;
 		}
 		if (["target", "device_id", "zone_id", "intensity_mode", "metric"].includes(field)) render_rules();
 		else if (field === "led_ids") input.closest(".rule-card").querySelector(".rule-summary").textContent = rule_summary(rule);
