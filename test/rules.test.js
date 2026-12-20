@@ -217,3 +217,30 @@ test("fixed rule brightness is applied as its own percentage", async () => {
 	await engine.tick();
 	assert.equal(applied[3], 37);
 });
+
+\ntest("matches NVIDIA power, fan, clock, load, disk, and network telemetry", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	const expanded = {
+		...metrics, cpu: { ...metrics.cpu, load_average: [5.2, 4.1, 3.0] },
+		disk: { used_percent: 82 }, network: { receive_mib_s: 12.5, transmit_mib_s: 4.2 },
+		gpus: [{ ...metrics.gpus[0], power_watts: 165.4, fan_speed_percent: 62, graphics_clock_mhz: 2520 }]
+	};
+	engine.set_rules([
+		{ id: "gpu-power", metric: "gpu.power_watts", operator: ">=", threshold: 160, color: "#ff0000", priority: 1 },
+		{ id: "gpu-fan", metric: "gpu.fan_speed_percent", operator: ">=", threshold: 60, color: "#ff0000", priority: 2 },
+		{ id: "gpu-clock", metric: "gpu.graphics_clock_mhz", operator: ">=", threshold: 2500, color: "#ff0000", priority: 3 },
+		{ id: "cpu-load", metric: "cpu.load_average_1m", operator: ">=", threshold: 5, color: "#ff0000", priority: 4 },
+		{ id: "disk", metric: "disk.used_percent", operator: ">=", threshold: 80, color: "#ff0000", priority: 5 },
+		{ id: "network", metric: "network.receive_mib_s", operator: ">=", threshold: 10, color: "#ff0000", priority: 6 }
+	]);
+	assert.equal(engine.resolve(expanded).id, "network");
+	engine.set_rules([{ metric: "gpu.power_watts", operator: ">=", threshold: 160, color: "#ff0000" }]);
+	assert.equal(engine.resolve({ ...expanded, gpus: [{ ...expanded.gpus[0], power_watts: null }] }), null);
+});
+
+test("validates thresholds using each metric's real unit range", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	assert.doesNotThrow(() => engine.set_rules([{ metric: "gpu.power_watts", operator: ">=", threshold: 250, color: "#ffffff" }]));
+	assert.doesNotThrow(() => engine.set_rules([{ metric: "cpu.load_average_1m", operator: ">=", threshold: 12.5, color: "#ffffff" }]));
+	assert.throws(() => engine.set_rules([{ metric: "gpu.power_watts", operator: ">=", threshold: 1001, color: "#ffffff" }]));
+});
