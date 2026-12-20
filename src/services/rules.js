@@ -27,6 +27,7 @@ export class RuleEngine {
 		this.timer = null;
 		this.running = false;
 		this.test_active = false;
+		this.test_timeout = null;
 		this.last_applied = null;
 		this.fallback_color = "#a78bfaFF";
 		this.fallback_intensity = 100;
@@ -277,15 +278,18 @@ export class RuleEngine {
 			: rule.fixed_intensity;
 		const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 		const output_color = this.color_at_intensity(rule.gradient_stops, rule_intensity);
-		const devices_result = await this.lighting_provider();
-		const devices = devices_result.devices || [];
-		const device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
-		if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 		this.test_active = true;
 		try {
+			const devices_result = await this.lighting_provider();
+			const devices = devices_result.devices || [];
+			const device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
+			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 			await this.lighting_provider.apply(device.id, rgba_to_rgb(output_color), rule, intensity);
 			this.active_application = { device_id: device.id, target: rule.target, zone_id: rule.zone_id, led_id: rule.led_id, led_ids: rule.led_ids || [] };
 			this.last_applied = null;
+			if (this.test_timeout) clearTimeout(this.test_timeout);
+			this.test_timeout = setTimeout(() => this.stop_test().catch(error => this.logger.warn("Could not end expired rule test: " + error.message)), 300000);
+			this.test_timeout.unref?.();
 		} catch (error) {
 			this.test_active = false;
 			throw error;
@@ -294,6 +298,8 @@ export class RuleEngine {
 	}
 
 	async stop_test() {
+		if (this.test_timeout) clearTimeout(this.test_timeout);
+		this.test_timeout = null;
 		this.test_active = false;
 		this.last_applied = null;
 		if (this.timer) {
