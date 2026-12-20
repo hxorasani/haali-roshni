@@ -342,3 +342,17 @@ test("defaults legacy rules to metric-controlled brightness", () => {
 	engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: 80, color: "#ffffff" }]);
 	assert.equal(engine.get_rules()[0].gradient_output_mode, "brightness");
 });
+
+test("reapplies device fallback when global intensity changes", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 10 } }),
+		lighting_provider: async () => ({ devices: [{ id: 2 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_fallback_color("#ffffff");
+	await engine.tick();
+	engine.set_automation_intensity(35);
+	await engine.tick();
+	assert.deepEqual(applied.map(args => args[3]), [100, 35]);
+});
