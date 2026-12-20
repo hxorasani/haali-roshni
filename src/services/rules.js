@@ -24,6 +24,10 @@ export class RuleEngine {
 			const operator = OPERATORS.includes(rule.operator) ? rule.operator : null;
 			const threshold = Number(rule.threshold);
 			const threshold_max = Number(rule.threshold_max);
+			const metric_limits = metric === "cpu.temperature_celsius" || metric === "gpu.temperature_celsius"
+				? { min: -20, max: 150 }
+				: { min: 0, max: 100 };
+			const in_metric_range = value => Number.isFinite(value) && value >= metric_limits.min && value <= metric_limits.max;
 			const color = /^#?[0-9a-f]{6}$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
@@ -31,13 +35,13 @@ export class RuleEngine {
 			const led_id = rule.led_id === null || rule.led_id === undefined || rule.led_id === "" ? null : Number(rule.led_id);
 			const led_ids = Array.isArray(rule.led_ids) ? [...new Set(rule.led_ids.map(Number).filter(Number.isInteger))] : (led_id === null ? [] : [led_id]);
 			const intensity_mode = rule.intensity_mode === "dynamic" ? "dynamic" : "fixed";
-			const intensity_min_value = Number(rule.intensity_min_value ?? threshold);
-			const intensity_max_value = Number(rule.intensity_max_value ?? (Number.isFinite(threshold_max) && threshold_max > threshold ? threshold_max : threshold + 100));
+			const intensity_min_value = Number(rule.intensity_min_value ?? (["<", "<="].includes(operator) ? metric_limits.min : threshold));
+			const intensity_max_value = Number(rule.intensity_max_value ?? (["between", "outside"].includes(operator) && threshold_max > threshold ? threshold_max : [">", ">=", "=="].includes(operator) ? metric_limits.max : threshold));
 			const intensity_min = Number(rule.intensity_min ?? 10);
 			const intensity_max = Number(rule.intensity_max ?? 100);
 			const fixed_intensity = Number(rule.fixed_intensity ?? 100);
 			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
-			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold)) || !Number.isFinite(intensity_min_value) || !Number.isFinite(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_max > 100 || intensity_max < intensity_min || !Number.isFinite(fixed_intensity) || fixed_intensity < 0 || fixed_intensity > 100) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
+			if (!metric || !operator || !in_metric_range(threshold) || !color || (["between", "outside"].includes(operator) && (!in_metric_range(threshold_max) || threshold_max <= threshold)) || !in_metric_range(intensity_min_value) || !in_metric_range(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_min > 100 || intensity_max < 0 || intensity_max > 100 || intensity_max < intensity_min || !Number.isFinite(fixed_intensity) || fixed_intensity < 0 || fixed_intensity > 100) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
 			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!led_ids.length || led_ids.some(id => id < 0)))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
 			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
 			return {
