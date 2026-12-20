@@ -131,9 +131,8 @@ test("restores the fallback colour when a rule stops matching", async () => {
 	cpu_usage = 20;
 	await engine.tick();
 	assert.deepEqual(applied.map(([, color, target]) => [color, target.target, target.led_id]), [
-		["#123456", "device", undefined],
 		["#ff0000", "led", 4],
-		["#123456", "led", 4]
+		["#123456", "device", undefined]
 	]);
 });
 
@@ -167,7 +166,8 @@ test("applies a rule to every selected LED in its zone", async () => {
 		color: "#ff00ff", target: "led", zone_id: 0, led_ids: [2, 4, 6]
 	}]);
 	await engine.tick();
-	assert.deepEqual(applied[1][2].led_ids, [2, 4, 6]);
+	assert.equal(applied.length, 1);
+	assert.deepEqual(applied[0][2].led_ids, [2, 4, 6]);
 });
 
 
@@ -199,8 +199,8 @@ test("global automation intensity scales rule output but not fallback brightness
 		color: "#ffffff", fixed_intensity: 80
 	}]);
 	await engine.tick();
-	assert.equal(applied[0][3], 50);
-	assert.equal(applied[1][3], 40);
+	assert.equal(applied.length, 1);
+	assert.equal(applied[0][3], 40);
 });
 
 test("fixed rule brightness is applied as its own percentage", async () => {
@@ -389,11 +389,14 @@ test("queues a new automation cycle when settings change during a running cycle"
 		color: "#ff0000", fixed_intensity: 100
 	}]);
 	const first = engine.tick();
+	engine.set_automation_intensity(20);
 	engine.set_automation_intensity(30);
 	const queued = engine.tick();
+	const another_queued = engine.tick();
 	release_metrics();
-	await Promise.all([first, queued]);
-	assert.ok(applied.some(args => args[3] === 30));
+	await Promise.all([first, queued, another_queued]);
+	assert.equal(calls, 2);
+	assert.deepEqual(applied.map(args => args[3]), [30]);
 });
 
 
