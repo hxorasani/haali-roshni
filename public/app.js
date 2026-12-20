@@ -610,7 +610,7 @@ function restore_disclosures(root = document) {
 	});
 }
 restore_disclosures();
-const dashboard_layout_key = "haali_roshni_dashboard_columns_v1";
+const dashboard_layout_key = "haali_roshni_dashboard_columns_v2";
 function set_dashboard_columns(value) {
 	const columns = Math.max(1, Math.min(3, Number(value) || 1));
 	const dashboard = by_id("dashboard");
@@ -624,10 +624,10 @@ function set_dashboard_columns(value) {
 document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
 	button.addEventListener("click", () => set_dashboard_columns(button.dataset.dashboardColumns));
 });
-let saved_dashboard_columns = 1;
+let saved_dashboard_columns = 3;
 try { saved_dashboard_columns = Number(localStorage.getItem(dashboard_layout_key)) || 1; } catch {}
 set_dashboard_columns(saved_dashboard_columns);
-const dashboard_width_key = "haali_roshni_dashboard_width_v1";
+const dashboard_width_key = "haali_roshni_dashboard_width_v2";
 function set_dashboard_width(value) {
 	const wide = value === "wide";
 	document.querySelector(".shell").classList.toggle("dashboard-wide", wide);
@@ -639,7 +639,7 @@ function set_dashboard_width(value) {
 document.querySelectorAll("[data-dashboard-width]").forEach(button => {
 	button.addEventListener("click", () => set_dashboard_width(button.dataset.dashboardWidth));
 });
-let saved_dashboard_width = "contained";
+let saved_dashboard_width = "wide";
 try { saved_dashboard_width = localStorage.getItem(dashboard_width_key) || "contained"; } catch {}
 set_dashboard_width(saved_dashboard_width);
 
