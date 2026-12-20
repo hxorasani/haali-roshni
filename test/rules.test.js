@@ -244,3 +244,29 @@ test("validates thresholds using each metric's real unit range", () => {
 	assert.doesNotThrow(() => engine.set_rules([{ metric: "cpu.load_average_1m", operator: ">=", threshold: 12.5, color: "#ffffff" }]));
 	assert.throws(() => engine.set_rules([{ metric: "gpu.power_watts", operator: ">=", threshold: 1001, color: "#ffffff" }]));
 });
+
+
+test("interpolates rule gradient colours from calculated brightness", async () => {
+	let applied = null;
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 50 } }),
+		lighting_provider: async () => ({ devices: [{ id: 1 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.set_rules([{
+		metric: "cpu.usage_percent", operator: ">=", threshold: 1, color: "#ff0000",
+		gradient_stops: [{ position: 0, color: "#ff0000" }, { position: 100, color: "#0000ff" }],
+		intensity_mode: "dynamic", intensity_range_custom: true,
+		intensity_min_value: 0, intensity_max_value: 100, intensity_min: 0, intensity_max: 100
+	}]);
+	await engine.tick();
+	assert.equal(applied[1], "#800080");
+	assert.equal(applied[3], 50);
+});
+
+test("supports a single-colour rule gradient and keeps legacy rules compatible", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: 1, color: "#12abef" }]);
+	assert.deepEqual(engine.get_rules()[0].gradient_stops, [{ position: 0, color: "#12abefFF" }]);
+	assert.equal(engine.color_at_intensity(engine.get_rules()[0].gradient_stops, 80), "#12abefFF");
+});
