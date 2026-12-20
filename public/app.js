@@ -412,7 +412,7 @@ by_id("add-rule").addEventListener("click", async () => {
 		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
 		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
 		intensity_min: Number(by_id("rule-intensity-min").value),
-		intensity_max: Number(by_id("rule-intensity-max").value),
+		intensity_max: Number(by_id("rule-intensity-max").value),\n\t\tfixed_intensity: Number(by_id("rule-fixed-intensity").value),
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
 		zone_id: Math.max(0, Number(by_id("rule-zone").value || 0)),
 		led_ids: [...by_id("rule-led-options").querySelectorAll("input:checked")].map(input => Number(input.value)), led_id: Number(by_id("rule-led-options").querySelector("input:checked")?.value ?? -1), priority: 100 - state.rules.length
@@ -425,7 +425,11 @@ by_id("automation-enabled").addEventListener("change", async event => {
 	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
 });
 by_id("rule-operator").addEventListener("change", () => by_id("rule-range-field").classList.toggle("hidden", !["between", "outside"].includes(by_id("rule-operator").value)));
-by_id("rule-intensity-mode").addEventListener("change", () => by_id("rule-dynamic-fields").classList.toggle("hidden", by_id("rule-intensity-mode").value !== "dynamic"));
+by_id("rule-intensity-mode").addEventListener("change", () => {
+	const dynamic = by_id("rule-intensity-mode").value === "dynamic";
+	by_id("rule-dynamic-fields").classList.toggle("hidden", !dynamic);
+	by_id("rule-fixed-field").classList.toggle("hidden", dynamic);
+});
 by_id("rules-list").addEventListener("change", event => {
 	if (event.target.dataset.ruleField === "operator") {
 		const card = event.target.closest(".rule-card");
