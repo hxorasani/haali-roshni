@@ -17,6 +17,13 @@
 		<main>
 			<section class="intro"><div><p class="eyebrow">LOCAL SYSTEM OVERVIEW</p><h1>Your hardware,<br><span>at a glance.</span></h1><p class="subtitle">Live system telemetry, lighting controls, and automation.</p></div><div class="intro-orb" aria-hidden="true"><span></span></div></section>
 			<section id="login-panel" class="panel login-panel hidden"><div><p class="eyebrow">SECURE ACCESS</p><h2>Connect to your server</h2><p class="muted">Enter the access token printed during installation.</p></div><form id="login-form"><input id="access-token" type="password" autocomplete="current-password" placeholder="Access token" required><button type="submit">Connect</button><p id="login-error" class="error"></p></form></section>
+<div id="color-picker-modal" class="color-picker-modal hidden" role="dialog" aria-modal="true" aria-labelledby="color-picker-title">
+	<div class="color-picker-backdrop" data-color-picker-close></div><section class="color-picker-panel">
+	<header><div><p class="eyebrow">COLOUR STUDIO</p><h2 id="color-picker-title">Choose colour</h2></div><button type="button" class="icon-button" data-color-picker-close aria-label="Close colour picker">×</button></header>
+	<div class="color-picker-workspace"><div class="color-square" id="color-square" role="slider" tabindex="0" aria-label="Saturation and lightness"><span id="color-square-thumb"></span></div><div class="color-picker-side"><div class="color-preview" id="color-preview"></div><label>Hue<input id="color-hue" type="range" min="0" max="360" value="270"></label><label>Alpha<input id="color-alpha" type="range" min="0" max="100" value="100"></label></div></div>
+	<div class="color-picker-fields"><label>Hex RGBA<input id="color-hex" spellcheck="false" maxlength="9" value="#a78bfaFF"></label><label>Hue °<input id="color-h" type="number" min="0" max="360"></label><label>Saturation %<input id="color-s" type="number" min="0" max="100"></label><label>Lightness %<input id="color-l" type="number" min="0" max="100"></label><label>Alpha %<input id="color-a" type="number" min="0" max="100"></label></div>
+	<footer><button type="button" class="secondary" id="color-copy">Copy</button><button type="button" class="secondary" id="color-paste">Paste</button><span id="color-picker-status" class="muted" role="status"></span><button type="button" id="color-apply">Apply colour</button></footer>
+	</section></div>
 			<div id="dashboard">
 <details class="global-section" data-persist-key="section-system" open><summary><span><strong>System status</strong><small>Live CPU, memory, GPU and host information</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
 				<section class="cards">
@@ -36,7 +43,7 @@
 					<p id="intensity-status" class="muted" role="status">100% · Full brightness</p>
 					<div class="fallback-color-setting">
 						<div class="intensity-copy"><strong>Automation fallback colour</strong><span>Sets the default colour across RGB devices while automation is enabled. Matching rules temporarily override their selected targets.</span></div>
-						<label class="fallback-color-picker">Default colour<input id="fallback-color" type="color" value="#a78bfa"></label>
+						<label class="fallback-color-picker">Default colour<button type="button" id="fallback-color" class="color-picker-trigger" data-color-picker data-color="#a78bfaFF" style="--swatch:#a78bfa" aria-label="Choose fallback colour"></button></label>
 						<p id="fallback-color-status" class="muted" role="status">Saved · Lavender</p>
 					</div>
 				</section>
@@ -54,7 +61,7 @@
 						<label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage (%)</option><option value="memory.used_percent">Memory usage (%)</option><option value="cpu.temperature_celsius">CPU temperature (°C)</option><option value="gpu.temperature_celsius">GPU temperature (°C)</option><option value="gpu.utilization_percent">GPU usage (%)</option><option value="gpu.memory_used_percent">GPU memory (%)</option></select></label>
 						<label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option><option value="==">Exactly</option><option value="between">Between</option><option value="outside">Outside range</option></select></label>
 						<label>Threshold<input id="rule-threshold" type="number" value="80" min="0" max="100" step="1"></label><label id="rule-range-field" class="hidden">And<input id="rule-threshold-max" type="number" value="90" min="0" max="100" step="1"></label>
-						<label>Colour<input id="rule-color" type="color" value="#ff5733"></label>
+						<label>Colour<button type="button" id="rule-color" class="color-picker-trigger" data-color-picker data-color="#ff5733FF" style="--swatch:#ff5733" aria-label="Choose rule colour"></button></label>
 						<label>Intensity mode<select id="rule-intensity-mode"><option value="fixed">Fixed brightness</option><option value="dynamic">Dynamic brightness</option></select></label>
 						<label id="rule-fixed-field">Fixed brightness (%)<input id="rule-fixed-intensity" type="number" min="0" max="100" value="100"></label>
 						<div id="rule-dynamic-fields" class="rule-dynamic-fields hidden">
