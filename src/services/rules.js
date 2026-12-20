@@ -56,7 +56,7 @@ export class RuleEngine {
 				}
 				return { position, color: `#${stop_color.toLowerCase().padEnd(8, "f")}` };
 			}).sort((a, b) => a.position - b.position);
-			if (!gradient_stops.length && color) gradient_stops.push({ position: 0, color: `#${color.length === 6 ? color + "ff" : color.slice(0, 6)}` });
+			if (!gradient_stops.length && color) gradient_stops.push({ position: 0, color: `#${color.length === 6 ? color + "ff" : color}` });
 			if (!gradient_stops.length) throw new Error(`Rule ${index + 1} needs at least one colour.`);
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
