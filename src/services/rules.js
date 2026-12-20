@@ -45,7 +45,7 @@ export class RuleEngine {
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
 				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color}`,
-				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_min, intensity_max
+				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_min, intensity_max, fixed_intensity
 			};
 		});
 	}
