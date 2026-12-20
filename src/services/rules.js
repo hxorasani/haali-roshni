@@ -163,7 +163,7 @@ export class RuleEngine {
 			const intensity = Math.round(this.fallback_intensity * this.automation_intensity / 100);
 			const output = await this.apply_fallback(device.id, { target: "device" });
 			this.fallback_devices.set(device.id, `${this.fallback_color}:${this.fallback_intensity}:${this.automation_intensity}`);
-			applied.push({ device_id: device.id, device: device.name, color: this.fallback_color.slice(0, 7), intensity, output });
+			applied.push({ device_id: device.id, device: device.name, fallback: "sent", color: this.fallback_color.slice(0, 7), intensity, output });
 		}
 		this.last_cycle = { status: "fallback-applied", at: new Date().toISOString(), stage: "fallback-complete", devices: applied, error: null };
 		return this.get_status();
