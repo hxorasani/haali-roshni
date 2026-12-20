@@ -48,7 +48,6 @@ function open_color_studio(trigger) {
 	position_color_studio(trigger);update_color_studio();
 }
 function close_color_studio() {
-	if(color_preview_timer)clearTimeout(color_preview_timer);
 	by_id("color-picker-modal").classList.add("hidden");active_color_trigger=null;
 }
 function color_lighting_request(trigger,color) {
@@ -574,7 +573,7 @@ function render_rules() {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
 		}
-		await save_rules(false);
+		if (field !== "color") await save_rules();
 	}));
 	list.querySelectorAll(".use-condition-range").forEach(button => button.addEventListener("click", async () => {
 		const rule = state.rules[Number(button.dataset.index)];
