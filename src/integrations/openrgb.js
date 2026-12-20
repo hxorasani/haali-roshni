@@ -134,7 +134,7 @@ function color_to_buffer(color, intensity = 100) {
 	return buffer;
 }
 export class OpenRgb {
-	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;this.operation_queue=Promise.resolve();this.connection=null;this.protocol_version=null;}
+	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;this.operation_queue=Promise.resolve();this.connection=null;this.protocol_version=null;this.has_connected=false;this.on_reconnect=null;}
 	async with_connection(callback){
 		const run = async () => {
 			let connection=this.connection;
@@ -148,6 +148,8 @@ export class OpenRgb {
 					try{const response=await connection.request(0,PACKET.protocol_version,payload,450);if(response.payload.length>=4)version=Math.min(SDK_VERSION,response.payload.readUInt32LE(0));}catch{}
 					this.protocol_version=version;
 					connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\0"));
+					if(this.has_connected)this.on_reconnect?.();
+					this.has_connected=true;
 				}
 				return await callback(connection,this.protocol_version ?? 0);
 			}catch(error){
