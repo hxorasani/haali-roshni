@@ -164,6 +164,8 @@ const server = http.createServer(async (request, response) => {
 				global_intensity = intensity;
 				openrgb.set_intensity(intensity);
 				automation_engine.last_applied = null;
+				automation_engine.fallback_devices.clear();
+				if (automation_enabled) await automation_engine.tick();
 				await mkdir(config.state_dir, { recursive: true });
 				const temporary_file = `${settings_file}.tmp-${process.pid}`;
 				await writeFile(temporary_file, JSON.stringify({ intensity, fallback_color }, null, 2), { mode: 0o600 });
