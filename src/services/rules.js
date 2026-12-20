@@ -242,7 +242,7 @@ export class RuleEngine {
 		let metrics;
 		try { metrics = await this.metrics_provider(); }
 		catch (error) { this.test_active = false; throw error; }
-		const simulated = structuredClone(metrics);
+		const simulated = JSON.parse(JSON.stringify(metrics));
 		const gpu_fields = {
 			"gpu.temperature_celsius": "temperature_celsius",
 			"gpu.utilization_percent": "utilization_percent",
