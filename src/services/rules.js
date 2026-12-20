@@ -35,8 +35,13 @@ export class RuleEngine {
 			const led_id = rule.led_id === null || rule.led_id === undefined || rule.led_id === "" ? null : Number(rule.led_id);
 			const led_ids = Array.isArray(rule.led_ids) ? [...new Set(rule.led_ids.map(Number).filter(Number.isInteger))] : (led_id === null ? [] : [led_id]);
 			const intensity_mode = rule.intensity_mode === "dynamic" ? "dynamic" : "fixed";
-			const intensity_min_value = Number(rule.intensity_min_value ?? (["<", "<="].includes(operator) ? metric_limits.min : threshold));
-			const intensity_max_value = Number(rule.intensity_max_value ?? (["between", "outside"].includes(operator) && threshold_max > threshold ? threshold_max : [">", ">=", "=="].includes(operator) ? metric_limits.max : threshold));
+			let default_min = ["<", "<="].includes(operator) ? metric_limits.min : threshold;
+			let default_max = ["between", "outside"].includes(operator) && threshold_max > threshold
+				? threshold_max
+				: ["<", "<="].includes(operator) ? threshold : metric_limits.max;
+			if (default_max <= default_min) default_min = metric_limits.min, default_max = metric_limits.max;
+			const intensity_min_value = Number(rule.intensity_min_value ?? default_min);
+			const intensity_max_value = Number(rule.intensity_max_value ?? default_max);
 			const intensity_min = Number(rule.intensity_min ?? 10);
 			const intensity_max = Number(rule.intensity_max ?? 100);
 			const fixed_intensity = Number(rule.fixed_intensity ?? 100);
