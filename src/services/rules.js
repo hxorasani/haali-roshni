@@ -4,7 +4,16 @@ function rgba_to_rgb(color) {
 	return "#" + [0, 2, 4].map(index => Math.round(parseInt(value.slice(index, index + 2), 16) * alpha).toString(16).padStart(2, "0")).join("");
 }
 
-const METRICS = ["cpu.usage_percent", "memory.used_percent", "cpu.temperature_celsius", "gpu.temperature_celsius", "gpu.utilization_percent", "gpu.memory_used_percent"];
+const METRIC_LIMITS = {
+	"cpu.usage_percent": { min: 0, max: 100 }, "memory.used_percent": { min: 0, max: 100 },
+	"cpu.temperature_celsius": { min: -20, max: 150 }, "gpu.temperature_celsius": { min: -20, max: 150 },
+	"gpu.utilization_percent": { min: 0, max: 100 }, "gpu.memory_used_percent": { min: 0, max: 100 },
+	"gpu.power_watts": { min: 0, max: 1000 }, "gpu.memory_used_mib": { min: 0, max: 100000 },
+	"gpu.fan_speed_percent": { min: 0, max: 100 }, "gpu.graphics_clock_mhz": { min: 0, max: 10000 },
+	"cpu.load_average_1m": { min: 0, max: 1024 }, "disk.used_percent": { min: 0, max: 100 },
+	"network.receive_mib_s": { min: 0, max: 100000 }, "network.transmit_mib_s": { min: 0, max: 100000 }
+};
+const METRICS = Object.keys(METRIC_LIMITS);
 const OPERATORS = [">", ">=", "<", "<=", "==", "between", "outside"];
 const TARGETS = ["device", "zone", "led"];
 
@@ -32,9 +41,7 @@ export class RuleEngine {
 			const operator = OPERATORS.includes(rule.operator) ? rule.operator : null;
 			const threshold = Number(rule.threshold);
 			const threshold_max = Number(rule.threshold_max);
-			const metric_limits = metric === "cpu.temperature_celsius" || metric === "gpu.temperature_celsius"
-				? { min: -20, max: 150 }
-				: { min: 0, max: 100 };
+			const metric_limits = METRIC_LIMITS[metric] || { min: 0, max: 100 };
 			const in_metric_range = value => Number.isFinite(value) && value >= metric_limits.min && value <= metric_limits.max;
 			const color = /^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
@@ -108,7 +115,11 @@ export class RuleEngine {
 			"cpu.temperature_celsius": cpu_temperature,
 			"gpu.temperature_celsius": gpu?.temperature_celsius,
 			"gpu.utilization_percent": gpu?.utilization_percent,
-			"gpu.memory_used_percent": gpu && gpu.memory_total_mib > 0 ? gpu.memory_used_mib / gpu.memory_total_mib * 100 : null
+			"gpu.memory_used_percent": gpu && gpu.memory_total_mib > 0 && Number.isFinite(gpu.memory_used_mib) ? gpu.memory_used_mib / gpu.memory_total_mib * 100 : null,
+			"gpu.power_watts": gpu?.power_watts, "gpu.memory_used_mib": gpu?.memory_used_mib,
+			"gpu.fan_speed_percent": gpu?.fan_speed_percent, "gpu.graphics_clock_mhz": gpu?.graphics_clock_mhz,
+			"cpu.load_average_1m": metrics.cpu?.load_average?.[0], "disk.used_percent": metrics.disk?.used_percent,
+			"network.receive_mib_s": metrics.network?.receive_mib_s, "network.transmit_mib_s": metrics.network?.transmit_mib_s
 		};
 		const matches = this.rules.filter(rule => {
 			if (!rule.enabled || !Number.isFinite(values[rule.metric])) return false;
