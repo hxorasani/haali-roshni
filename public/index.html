@@ -9,13 +9,12 @@
 	<script src="/app.js" defer></script>
 </head>
 <body>
-	<div class="shell">
+	<div class="shell dashboard-wide">
 		<header class="topbar">
 			<a class="brand" href="/"><span class="brand-mark">HR</span><span><strong>Haali Roshni</strong><small>Hardware control centre</small></span></a>
 			<div class="service-state"><span class="status-dot" id="status-dot"></span><span id="service-status">Connecting</span></div>
 		</header>
 		<main>
-			<section class="intro"><div><p class="eyebrow">LOCAL SYSTEM OVERVIEW</p><h1>Your hardware,<br><span>at a glance.</span></h1><p class="subtitle">Live system telemetry, lighting controls, and automation.</p></div><div class="intro-orb" aria-hidden="true"><span></span></div></section>
 			<section id="login-panel" class="panel login-panel hidden"><div><p class="eyebrow">SECURE ACCESS</p><h2>Connect to your server</h2><p class="muted">Enter the access token printed during installation.</p></div><form id="login-form"><input id="access-token" type="password" autocomplete="current-password" placeholder="Access token" required><button type="submit">Connect</button><p id="login-error" class="error"></p></form></section>
 <div id="color-picker-modal" class="color-picker-popover hidden" role="dialog" aria-label="Colour picker">
 	<section class="color-picker-panel">
@@ -30,7 +29,7 @@
 		<footer><button type="button" class="secondary" id="color-copy">Copy</button><button type="button" class="secondary" id="color-paste">Paste</button><span id="color-picker-status" class="muted" role="status"></span></footer>
 	</section>
 </div>
-			<div class="dashboard-toolbar"><div class="layout-control"><span>Content width</span><div class="layout-options" role="group" aria-label="Content width"><button type="button" data-dashboard-width="contained">Centered</button><button type="button" data-dashboard-width="wide">Full width</button></div></div><div class="layout-control"><span>Columns</span><div class="layout-options" role="group" aria-label="Dashboard columns"><button type="button" data-dashboard-columns="1">1 column</button><button type="button" data-dashboard-columns="2">2 columns</button><button type="button" data-dashboard-columns="3">3 columns</button></div></div></div>
+			<div class="dashboard-toolbar"><div class="layout-control"><span>Dashboard</span><div class="layout-options" role="group" aria-label="Dashboard columns"><button type="button" data-dashboard-columns="1">1 column</button><button type="button" data-dashboard-columns="2">2 columns</button><button type="button" data-dashboard-columns="3">3 columns</button></div></div><span class="dashboard-hint">Drag sections by their handle to rearrange them.</span></div>
 			<div id="dashboard" class="dashboard-grid" data-columns="1">
 <details class="global-section" data-persist-key="section-system" open><summary><span><strong>System status</strong><small>Live CPU, memory, GPU and host information</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
 				<section class="cards">
