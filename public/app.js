@@ -923,13 +923,6 @@ by_id("refresh-devices").addEventListener("click", event => {
 	refresh_devices();
 });
 by_id("automation-enabled").addEventListener("click", event => event.stopPropagation());
-by_id("add-new-gradient-stop").addEventListener("click", () => {
-	if (new_rule_gradient_stops.length >= 12) return;
-	const ordered = [...new_rule_gradient_stops].sort((a, b) => a.position - b.position);
-	const position = ordered.length === 1 ? 100 : Math.round((ordered[ordered.length - 1].position + (ordered[ordered.length - 2]?.position ?? 0)) / 2);
-	new_rule_gradient_stops.push({ position, color: ordered[ordered.length - 1].color });
-	render_new_gradient_editor();
-});
 by_id("new-gradient-stops").addEventListener("change", event => {
 	const index = Number(event.target.dataset.newGradientPosition);
 	if (!Number.isInteger(index) || !new_rule_gradient_stops[index]) return;
