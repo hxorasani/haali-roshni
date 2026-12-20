@@ -315,3 +315,30 @@ test("does not apply a test colour when the simulated value misses the rule", as
 	assert.equal(applied, false);
 	assert.equal(engine.test_active, false);
 });
+
+
+test("uses gradient stop alpha as output brightness in raw gradient mode", async () => {
+	let applied = null;
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 50 } }),
+		lighting_provider: async () => ({ devices: [{ id: 1 }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.set_rules([{
+		id: "raw-gradient", metric: "cpu.usage_percent", operator: ">=", threshold: 1,
+		color: "#ff0000", intensity_mode: "dynamic", gradient_output_mode: "raw",
+		intensity_range_custom: true, intensity_min_value: 0, intensity_max_value: 100,
+		intensity_min: 0, intensity_max: 100,
+		gradient_stops: [{ position: 0, color: "#ff000040" }, { position: 100, color: "#0000ffc0" }]
+	}]);
+	await engine.tick();
+	assert.equal(applied[1], "#800080");
+	assert.equal(applied[3], 50);
+	assert.equal(engine.get_rules()[0].gradient_stops[0].color, "#ff000040");
+});
+
+test("defaults legacy rules to metric-controlled brightness", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: 80, color: "#ffffff" }]);
+	assert.equal(engine.get_rules()[0].gradient_output_mode, "brightness");
+});
