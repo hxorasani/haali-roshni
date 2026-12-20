@@ -564,6 +564,23 @@ function restore_disclosures(root = document) {
 	});
 }
 restore_disclosures();
+const dashboard_layout_key = "haali_roshni_dashboard_columns_v1";
+function set_dashboard_columns(value) {
+	const columns = Math.max(1, Math.min(3, Number(value) || 1));
+	const dashboard = by_id("dashboard");
+	dashboard.dataset.columns = String(columns);
+	dashboard.style.setProperty("--dashboard-columns", columns);
+	document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
+		button.setAttribute("aria-pressed", String(Number(button.dataset.dashboardColumns) === columns));
+	});
+	try { localStorage.setItem(dashboard_layout_key, String(columns)); } catch {}
+}
+document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
+	button.addEventListener("click", () => set_dashboard_columns(button.dataset.dashboardColumns));
+});
+let saved_dashboard_columns = 1;
+try { saved_dashboard_columns = Number(localStorage.getItem(dashboard_layout_key)) || 1; } catch {}
+set_dashboard_columns(saved_dashboard_columns);
 by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
 	try {
