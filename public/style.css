@@ -429,3 +429,14 @@ footer { margin-top:22px; }
 .new-rule-gradient .gradient-stops { max-width:420px; }
 
 .new-rule-gradient .gradient-stop-row { max-width:420px; }
+
+/* Direct-manipulation gradient editor */
+.gradient-track-wrap { display:grid; gap:7px; }
+.gradient-track { position:relative; height:28px; border:1px solid #ffffff35; border-radius:7px; background:var(--gradient); touch-action:pan-y; cursor:crosshair; }
+.gradient-track-wrap small { color:var(--muted); font-size:10px; }
+.gradient-handle { position:absolute; top:50%; width:17px; height:25px; padding:0; transform:translate(-50%,-50%); border:2px solid #fff; border-radius:5px; background:var(--handle-color); box-shadow:0 1px 5px #000b; cursor:grab; touch-action:none; z-index:2; }
+.gradient-handle:active { cursor:grabbing; transform:translate(-50%,-50%) scale(1.12); }
+.gradient-tools,.gradient-preset-list { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.gradient-preset,.gradient-restore { padding:5px 8px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:#ffffff08; font-size:10px; cursor:pointer; }
+.gradient-preset:hover,.gradient-restore:hover { border-color:var(--accent); background:#ffffff12; }
+.gradient-stop-row label { flex:1; }
