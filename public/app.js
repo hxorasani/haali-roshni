@@ -441,6 +441,19 @@ function metric_range(metric, operator, threshold, threshold_max) {
 	}
 	return { minimum, maximum, limits };
 }
+function rule_test_default(rule) {
+	const limits = metric_limits[rule.metric] || { min: 0, max: 100, step: 1 };
+	const step = limits.step || 1;
+	const clamp = value => Math.max(limits.min, Math.min(limits.max, value));
+	if (rule.operator === ">") return clamp(Number(rule.threshold) + step);
+	if (rule.operator === ">=" || rule.operator === "==") return clamp(Number(rule.threshold));
+	if (rule.operator === "<") return clamp(Number(rule.threshold) - step);
+	if (rule.operator === "<=") return clamp(Number(rule.threshold));
+	if (rule.operator === "between") return clamp((Number(rule.threshold) + Number(rule.threshold_max)) / 2);
+	if (rule.operator === "outside") return Number(rule.threshold) - step >= limits.min
+		? clamp(Number(rule.threshold) - step) : clamp(Number(rule.threshold_max) + step);
+	return clamp(Number(rule.threshold));
+}
 function apply_metric_limits(input, metric) {
 	const limits = metric_limits[metric] || { min: 0, max: 100, step: 1 };
 	input.min = limits.min;
@@ -579,7 +592,7 @@ function render_rules() {
 			<div class="rule-test-panel hidden" data-rule-test-panel="${index}">
 				<div class="rule-test-heading"><strong>Simulate rule behaviour</strong><span>Test values do not change real telemetry or saved settings.</span></div>
 				<div class="rule-test-controls">
-					<label>${escape_html(metric_label(rule.metric))} (${escape_html(metric_limits[rule.metric]?.unit || "value")})<input type="number" step="any" data-rule-test-value="${index}" value="${Number(rule.threshold)}" min="${metric_limits[rule.metric]?.min ?? 0}" max="${metric_limits[rule.metric]?.max ?? 100}"></label>
+					<label>${escape_html(metric_label(rule.metric))} (${escape_html(metric_limits[rule.metric]?.unit || "value")})<input type="number" step="any" data-rule-test-value="${index}" value="${rule_test_default(rule)}" min="${metric_limits[rule.metric]?.min ?? 0}" max="${metric_limits[rule.metric]?.max ?? 100}"></label>
 					<button type="button" data-rule-test="${index}">Preview on LEDs</button>
 					<button type="button" class="secondary" data-rule-test-stop>Stop test</button>
 				</div>
