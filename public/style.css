@@ -163,3 +163,11 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .fallback-color-picker { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 10px; }
 .fallback-color-picker input { width: 48px; }
 #fallback-color-status { flex-basis: 100%; margin: -5px 0 0; }
+
+/* Hierarchical automation targeting */
+.rule-target-zone, .rule-target-led { min-width: 0; }
+.rule-target-zone select, .rule-target-led select { width: 100%; }
+#rule-zone-field { display: grid; }
+#rule-zone-field.hidden, #rule-led-field.hidden { display: none !important; }
+.rule-builder #rule-zone-field { min-width: 145px; }
+.rule-builder #rule-led-field { min-width: 145px; }
