@@ -35,8 +35,9 @@ export class RuleEngine {
 			const intensity_max_value = Number(rule.intensity_max_value ?? (Number.isFinite(threshold_max) ? threshold_max : threshold + 100));
 			const intensity_min = Number(rule.intensity_min ?? 10);
 			const intensity_max = Number(rule.intensity_max ?? 100);
+			const fixed_intensity = Number(rule.fixed_intensity ?? 100);
 			const priority = Number.isFinite(Number(rule.priority)) ? Math.max(0, Math.min(1000, Number(rule.priority))) : index;
-			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold)) || !Number.isFinite(intensity_min_value) || !Number.isFinite(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_max > 100 || intensity_max < intensity_min) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
+			if (!metric || !operator || !Number.isFinite(threshold) || !color || ((operator === "between" || operator === "outside") && (!Number.isFinite(threshold_max) || threshold_max <= threshold)) || !Number.isFinite(intensity_min_value) || !Number.isFinite(intensity_max_value) || intensity_max_value <= intensity_min_value || !Number.isFinite(intensity_min) || !Number.isFinite(intensity_max) || intensity_min < 0 || intensity_max > 100 || intensity_max < intensity_min || !Number.isFinite(fixed_intensity) || fixed_intensity < 0 || fixed_intensity > 100) throw new Error(`Rule ${index + 1} has an invalid metric, condition, threshold, range, or colour.`);
 			if ((target === "zone" && (!Number.isInteger(zone_id) || zone_id < 0)) || (target === "led" && (!led_ids.length || led_ids.some(id => id < 0)))) throw new Error(`Rule ${index + 1} needs a valid ${target} index.`);
 			if (device_id !== null && (!Number.isInteger(device_id) || device_id < 0)) throw new Error(`Rule ${index + 1} has an invalid device.`);
 			return {
