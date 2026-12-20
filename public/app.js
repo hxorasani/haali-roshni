@@ -287,8 +287,13 @@ function dynamic_range_editor(rule, index) {
 		'<input type="range" aria-label="Metric at maximum brightness" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-range-endpoint="max" data-index="' + index + '" value="' + max_value + '"></div>' +
 		'<div class="range-endpoints"><label><span>Metric low</span><input type="number" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-rule-field="intensity_min_value" data-index="' + index + '" value="' + min_value + '"></label>' +
 		'<label><span>Metric high</span><input type="number" min="' + range.limits.min + '" max="' + range.limits.max + '" step="' + range.limits.step + '" data-rule-field="intensity_max_value" data-index="' + index + '" value="' + max_value + '"></label></div>' +
+		'<div class="brightness-map"><div class="compact-section-heading"><strong>Brightness output</strong><span class="range-value-label">' + (rule.intensity_min ?? 10) + '% – ' + (rule.intensity_max ?? 100) + '%</span></div>' +
+		'<div class="dual-range brightness-dual-range" data-dual-range data-range-kind="brightness" style="--range-start:' + (rule.intensity_min ?? 10) + '%;--range-end:' + (rule.intensity_max ?? 100) + '%;">' +
+		'<div class="dual-range-track"><span></span></div>' +
+		'<input type="range" aria-label="Minimum brightness" min="0" max="100" step="1" data-range-endpoint="min" data-range-kind="brightness" data-index="' + index + '" value="' + (rule.intensity_min ?? 10) + '">' +
+		'<input type="range" aria-label="Maximum brightness" min="0" max="100" step="1" data-range-endpoint="max" data-range-kind="brightness" data-index="' + index + '" value="' + (rule.intensity_max ?? 100) + '"></div>' +
 		'<div class="brightness-endpoints"><label><span>Brightness low</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_min" data-index="' + index + '" value="' + (rule.intensity_min ?? 10) + '"></label>' +
-		'<label><span>Brightness high</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="' + index + '" value="' + (rule.intensity_max ?? 100) + '"></label></div></div>';
+		'<label><span>Brightness high</span><input type="number" min="0" max="100" step="1" data-rule-field="intensity_max" data-index="' + index + '" value="' + (rule.intensity_max ?? 100) + '"></label></div></div></div>';
 }
 function render_rules() {
 	const list = by_id("rules-list");
@@ -304,7 +309,7 @@ function render_rules() {
 				<button class="icon-button remove-rule" data-index="${index}" title="Remove rule" aria-label="Remove rule">×</button>
 			</div>
 			<p class="rule-summary">${escape_html(rule_summary(rule))}</p>
-			<details class="rule-details"><summary><span>Edit rule</span><span class="rule-details-hint">Condition · brightness · target</span></summary>
+			<details class="rule-details" data-persist-key="rule-edit-${escape_html(rule.id || index)}"><summary><span>Edit rule</span><span class="rule-details-hint">Condition · brightness · target</span></summary>
 			<div class="rule-edit-grid">
 				<label>Metric<select data-rule-field="metric" data-index="${index}">
 					<option value="cpu.usage_percent" ${rule.metric === "cpu.usage_percent" ? "selected" : ""}>CPU usage</option>
@@ -328,6 +333,7 @@ function render_rules() {
 				${saved_target_fields(rule, index)}
 			</div></details>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
+	restore_disclosures(list);
 	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("input", () => {
 		const index = Number(input.dataset.index), rule = state.rules[index];
 		const control = input.closest("[data-dual-range]");
@@ -343,15 +349,23 @@ function render_rules() {
 			else low.value = Number(high.value) - step;
 		}
 		const minimum = Number(low.value), maximum = Number(high.value);
-		const bounds = metric_limits[rule.metric];
+		const is_brightness = control.dataset.rangeKind === "brightness";
+		const bounds = is_brightness ? { min: 0, max: 100 } : metric_limits[rule.metric];
 		control.style.setProperty("--range-start", ((minimum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
 		control.style.setProperty("--range-end", ((maximum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
-		rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
 		const card = input.closest(".rule-card");
-		const summary = card.querySelector(".rule-summary");
-		if (summary) summary.textContent = rule_summary(rule);
-		card.querySelector('[data-rule-field="intensity_min_value"]').value = minimum;
-		card.querySelector('[data-rule-field="intensity_max_value"]').value = maximum;
+		if (is_brightness) {
+			rule.intensity_min = minimum; rule.intensity_max = maximum;
+			card.querySelector('[data-rule-field="intensity_min"]').value = minimum;
+			card.querySelector('[data-rule-field="intensity_max"]').value = maximum;
+			card.querySelector(".range-value-label").textContent = minimum + "% – " + maximum + "%";
+		} else {
+			rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
+			card.querySelector('[data-rule-field="intensity_min_value"]').value = minimum;
+			card.querySelector('[data-rule-field="intensity_max_value"]').value = maximum;
+			const summary = card.querySelector(".rule-summary");
+			if (summary) summary.textContent = rule_summary(rule);
+		}
 	}));
 	list.querySelectorAll("[data-range-endpoint]").forEach(input => input.addEventListener("change", async () => save_rules(false)));
 	list.querySelectorAll("[data-rule-field]").forEach(input => input.addEventListener("change", async () => {
@@ -360,6 +374,18 @@ function render_rules() {
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (input.type === "number" && !Number.isFinite(rule[field])) return;
+		if (["intensity_min", "intensity_max"].includes(field)) {
+			rule[field] = Math.max(0, Math.min(100, rule[field]));
+			const range = input.closest(".brightness-map")?.querySelector("[data-dual-range]");
+			if (range) {
+				const slider = range.querySelector(field === "intensity_min" ? '[data-range-endpoint="min"]' : '[data-range-endpoint="max"]');
+				if (slider) slider.value = rule[field];
+				const low = range.querySelector('[data-range-endpoint="min"]'), high = range.querySelector('[data-range-endpoint="max"]');
+				range.style.setProperty("--range-start", Number(low.value) + "%");
+				range.style.setProperty("--range-end", Number(high.value) + "%");
+				input.closest(".rule-card").querySelector(".range-value-label").textContent = Number(low.value) + "% – " + Number(high.value) + "%";
+			}
+		}
 		if (["intensity_min_value", "intensity_max_value"].includes(field)) {
 			rule.intensity_range_custom = true;
 			const range = input.closest(".rule-intensity-range")?.querySelector("[data-dual-range]");
@@ -444,6 +470,19 @@ async function load_rules() {
 		by_id("automation-enabled").checked = result.enabled; render_rules();
 	} catch (error) { by_id("rules-message").textContent = error.message; }
 }
+const disclosure_key = "haali_roshni_disclosures_v1";
+const disclosure_values = (() => { try { return JSON.parse(localStorage.getItem(disclosure_key) || "{}"); } catch { return {}; } })();
+function restore_disclosures(root = document) {
+	root.querySelectorAll("details[data-persist-key]").forEach(details => {
+		const key = details.dataset.persistKey;
+		if (Object.prototype.hasOwnProperty.call(disclosure_values, key)) details.open = disclosure_values[key] === true;
+		details.addEventListener("toggle", () => {
+			disclosure_values[key] = details.open;
+			localStorage.setItem(disclosure_key, JSON.stringify(disclosure_values));
+		});
+	});
+}
+restore_disclosures();
 by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
 	try {
