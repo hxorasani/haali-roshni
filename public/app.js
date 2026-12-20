@@ -359,6 +359,8 @@ function render_rules() {
 			card.querySelector('[data-rule-field="intensity_min"]').value = minimum;
 			card.querySelector('[data-rule-field="intensity_max"]').value = maximum;
 			card.querySelector(".range-value-label").textContent = minimum + "% – " + maximum + "%";
+			const summary = card.querySelector(".rule-summary");
+			if (summary) summary.textContent = rule_summary(rule);
 		} else {
 			rule.intensity_min_value = minimum; rule.intensity_max_value = maximum; rule.intensity_range_custom = true;
 			card.querySelector('[data-rule-field="intensity_min_value"]').value = minimum;
@@ -379,8 +381,14 @@ function render_rules() {
 			const range = input.closest(".brightness-map")?.querySelector("[data-dual-range]");
 			if (range) {
 				const low = range.querySelector('[data-range-endpoint="min"]'), high = range.querySelector('[data-range-endpoint="max"]');
-				if (field === "intensity_min" && rule.intensity_min >= rule.intensity_max) rule.intensity_max = Math.min(100, rule.intensity_min + 1);
-				if (field === "intensity_max" && rule.intensity_max <= rule.intensity_min) rule.intensity_min = Math.max(0, rule.intensity_max - 1);
+				if (field === "intensity_min" && rule.intensity_min >= rule.intensity_max) {
+					if (rule.intensity_min >= 100) rule.intensity_min = 99;
+					else rule.intensity_max = rule.intensity_min + 1;
+				}
+				if (field === "intensity_max" && rule.intensity_max <= rule.intensity_min) {
+					if (rule.intensity_max <= 0) rule.intensity_max = 1;
+					else rule.intensity_min = rule.intensity_max - 1;
+				}
 				low.value = rule.intensity_min; high.value = rule.intensity_max;
 				input.closest(".brightness-map").querySelector('[data-rule-field="intensity_min"]').value = rule.intensity_min;
 				input.closest(".brightness-map").querySelector('[data-rule-field="intensity_max"]').value = rule.intensity_max;
