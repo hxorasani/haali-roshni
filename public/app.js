@@ -1062,7 +1062,32 @@ document.addEventListener("pointermove",event=>{const drag=active_gradient_drag;
 	const handle=drag.track.querySelector(`[data-gradient-handle="${drag.stop_index}"]`);
 	if(handle)handle.style.left=stop.position+"%";
 	drag.track.style.setProperty("--gradient",gradient_css(target.stops));});
-document.addEventListener("pointerup",event=>{const drag=active_gradient_drag;if(!drag||event.pointerId!==drag.pointer_id)return;active_gradient_drag=null;if(drag.moved)drag.handle.dataset.dragged="true";const target=gradient_target(drag.index);if(!target.stops)return;const rect=drag.track.getBoundingClientRect(),outside=event.clientX<rect.left-20||event.clientX>rect.right+20||event.clientY<rect.top-12||event.clientY>rect.bottom+12;if(outside&&target.stops.length>1)target.stops.splice(drag.stop_index,1);target.stops.sort((left,right)=>left.position-right.position);if(drag.index==="new"){gradient_custom_memory.new=target.stops.map(stop=>({...stop}));localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}else{remember_gradient_custom(target.rule);render_rules();save_rules(false);}});
+document.addEventListener("pointerup",event=>{
+	const drag=active_gradient_drag;
+	if(!drag||event.pointerId!==drag.pointer_id)return;
+	active_gradient_drag=null;
+	const target=gradient_target(drag.index);
+	if(!target.stops)return;
+	const rect=drag.track.getBoundingClientRect();
+	const outside=event.clientX<rect.left-20||event.clientX>rect.right+20||event.clientY<rect.top-12||event.clientY>rect.bottom+12;
+	if(!drag.moved&&!outside) {
+		drag.handle.dataset.dragged="true";
+		open_color_studio(drag.handle);
+		return;
+	}
+	drag.handle.dataset.dragged="true";
+	if(outside&&target.stops.length>1)target.stops.splice(drag.stop_index,1);
+	target.stops.sort((left,right)=>left.position-right.position);
+	if(drag.index==="new") {
+		gradient_custom_memory.new=target.stops.map(stop=>({...stop}));
+		localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));
+		render_new_gradient_editor();
+	} else {
+		remember_gradient_custom(target.rule);
+		render_rules();
+		save_rules(false);
+	}
+});
 document.addEventListener("dblclick",event=>{const track=event.target.closest("[data-gradient-track]");if(!track)return;event.preventDefault();event.stopPropagation();const index=track.dataset.gradientTrack,target=gradient_target(index);if(!target.stops||target.stops.length>=12)return;const rect=track.getBoundingClientRect(),position=Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100)));if(index==="new"){gradient_custom_memory.new=target.stops.map(stop=>({...stop}));new_rule_gradient_stops.push({position,color:gradient_color_at(target.stops,position)});new_rule_gradient_stops.sort((left,right)=>left.position-right.position);localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}else{remember_gradient_custom(target.rule);target.stops.push({position,color:gradient_color_at(target.stops,position)});target.stops.sort((left,right)=>left.position-right.position);render_rules();save_rules(false);}});
 const rule_presets = {
 	cpu: { name: "High CPU load", metric: "cpu.usage_percent", operator: ">=", threshold: 85, color: "#ff9b42" },
