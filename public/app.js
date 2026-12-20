@@ -515,17 +515,9 @@ function render_new_gradient_editor() {
 }
 function render_gradient_editor(rule, index) {
 	const stops = rule.gradient_stops?.length ? rule.gradient_stops : [{ position: 0, color: rule.color || "#ff5733ff" }];
-	return `<div class="gradient-editor">
-		<strong>Rule colour</strong>
-		<div class="gradient-preview" style="--gradient:${gradient_css(stops)}"></div>
-		<div class="gradient-stops">${stops.map((stop, stop_index) => `
-			<div class="gradient-stop-row">
-				<button type="button" class="color-picker-trigger gradient-stop-color" data-color-picker data-rule-stop="${stop_index}" data-index="${index}" data-color="${stop.color}" style="--swatch:${stop.color.slice(0, 7)}" aria-label="Edit colour ${stop_index + 1}"></button>
-				<label>Position <input type="number" min="0" max="100" step="1" value="${stop.position}" data-gradient-position data-stop-index="${stop_index}" data-index="${index}"></label>
-				<button type="button" class="icon-button" data-remove-gradient-stop data-stop-index="${stop_index}" data-index="${index}" ${stops.length === 1 ? "disabled" : ""} aria-label="Remove colour">×</button>
-			</div>`).join("")}</div>
-		<button type="button" class="secondary gradient-add-stop" data-add-gradient-stop data-index="${index}">＋ Add colour</button>
-	</div>`;
+	const key = String(rule.id || index);
+	const presets = { "Sunset": [{position:0,color:"#3420a8ff"},{position:48,color:"#ef4770ff"},{position:100,color:"#ffb347ff"}], "Ocean": [{position:0,color:"#062c70ff"},{position:52,color:"#00a6c7ff"},{position:100,color:"#8df3d0ff"}], "Heat": [{position:0,color:"#20c878ff"},{position:50,color:"#ffe04bff"},{position:100,color:"#f04438ff"}], "Arctic": [{position:0,color:"#173b9cff"},{position:55,color:"#35c8eaff"},{position:100,color:"#e7fbffff"}], "Neon": [{position:0,color:"#7c3aedff"},{position:50,color:"#ec4899ff"},{position:100,color:"#facc15ff"}] };
+	return `<div class="gradient-editor" data-gradient-editor="${key}"><strong>Rule colour</strong><div class="gradient-preview" style="--gradient:${gradient_css(stops)}"></div><div class="gradient-track-wrap"><div class="gradient-track" data-gradient-track="${key}" style="--gradient:${gradient_css(stops)}">${stops.map((stop, stop_index) => `<button type="button" class="gradient-handle" data-gradient-handle="${stop_index}" data-index="${index}" style="left:${stop.position}%;--handle-color:${stop.color.slice(0,7)}" aria-label="Colour stop ${stop_index + 1}"></button>`).join("")}</div><small>Double-click to add a colour · drag a handle to move it · drag outside to remove it</small></div><div class="gradient-tools"><div class="gradient-preset-list">${Object.entries(presets).map(([name, values]) => `<button type="button" class="gradient-preset" data-gradient-preset="${name}" data-index="${index}">${name}</button>`).join("")}</div><button type="button" class="gradient-restore" data-gradient-restore="${index}">Restore custom</button></div><div class="gradient-stops">${stops.map((stop, stop_index) => `<div class="gradient-stop-row"><button type="button" class="color-picker-trigger gradient-stop-color" data-color-picker data-rule-stop="${stop_index}" data-index="${index}" data-color="${stop.color}" style="--swatch:${stop.color.slice(0,7)}" aria-label="Edit colour ${stop_index + 1}"></button><label>Position <input type="number" min="0" max="100" step="1" value="${stop.position}" data-gradient-position data-stop-index="${stop_index}" data-index="${index}"></label><button type="button" class="icon-button" data-remove-gradient-stop data-stop-index="${stop_index}" data-index="${index}" ${stops.length === 1 ? "disabled" : ""} aria-label="Remove colour">×</button></div>`).join("")}</div><button type="button" class="secondary gradient-add-stop" data-add-gradient-stop data-index="${index}">＋ Add colour</button></div>`;
 }
 function render_rules() {
 	const list = by_id("rules-list");
@@ -1023,7 +1015,41 @@ by_id("rules-list").addEventListener("change", event => {
 		const card = event.target.closest(".rule-card");
 		card?.querySelector(".rule-range-field")?.classList.toggle("hidden", !["between", "outside"].includes(event.target.value));
 	}
+	if (event.target.matches("[data-gradient-position]")) {
+		const rule = state.rules[Number(event.target.dataset.index)];
+		const stop = rule?.gradient_stops?.[Number(event.target.dataset.stopIndex)];
+		if (!stop) return;
+		remember_gradient_custom(rule);
+		stop.position = Math.max(0, Math.min(100, Number(event.target.value) || 0));
+		rule.gradient_stops.sort((left, right) => left.position - right.position);
+		render_rules(); save_rules(false);
+	}
 });
+const gradient_memory_key = "haali_roshni_gradient_custom_v1";
+let gradient_custom_memory = (() => { try { return JSON.parse(localStorage.getItem(gradient_memory_key) || "{}"); } catch { return {}; } })();
+function remember_gradient_custom(rule) { gradient_custom_memory[rule.id] = rule.gradient_stops.map(stop => ({...stop})); localStorage.setItem(gradient_memory_key, JSON.stringify(gradient_custom_memory)); }
+function gradient_color_at(stops, position) {
+	const ordered = [...stops].sort((left, right) => left.position - right.position);
+	if (position <= ordered[0].position) return ordered[0].color;
+	if (position >= ordered[ordered.length - 1].position) return ordered[ordered.length - 1].color;
+	const upper_index = ordered.findIndex(stop => stop.position >= position), lower = ordered[upper_index - 1], upper = ordered[upper_index], ratio = (position - lower.position) / (upper.position - lower.position);
+	return "#" + [0,2,4].map(offset => Math.round(parseInt(lower.color.slice(offset + 1, offset + 3), 16) + (parseInt(upper.color.slice(offset + 1, offset + 3), 16) - parseInt(lower.color.slice(offset + 1, offset + 3), 16)) * ratio).toString(16).padStart(2, "0")).join("") + "ff";
+}
+document.addEventListener("click", event => {
+	const preset = event.target.closest("[data-gradient-preset]");
+	if (preset) { const rule = state.rules[Number(preset.dataset.index)]; if (!rule) return; remember_gradient_custom(rule); const palettes = { "Sunset":[["#3420a8",0],["#ef4770",48],["#ffb347",100]], "Ocean":[["#062c70",0],["#00a6c7",52],["#8df3d0",100]], "Heat":[["#20c878",0],["#ffe04b",50],["#f04438",100]], "Arctic":[["#173b9c",0],["#35c8ea",55],["#e7fbff",100]], "Neon":[["#7c3aed",0],["#ec4899",50],["#facc15",100]] }; rule.gradient_stops = palettes[preset.dataset.gradientPreset].map(([color, position]) => ({color:color+"ff",position})); render_rules(); save_rules(false); return; }
+	const restore = event.target.closest("[data-gradient-restore]");
+	if (restore) { const rule = state.rules[Number(restore.dataset.gradientRestore)]; const saved = rule && gradient_custom_memory[rule.id]; if (saved) { rule.gradient_stops = saved.map(stop => ({...stop})); render_rules(); save_rules(false); } return; }
+	const add = event.target.closest("[data-add-gradient-stop]");
+	if (add) { const rule = state.rules[Number(add.dataset.index)]; if (!rule || rule.gradient_stops.length >= 12) return; remember_gradient_custom(rule); const sorted = [...rule.gradient_stops].sort((left,right) => left.position-right.position), position = sorted.length === 1 ? 100 : Math.round((sorted[sorted.length-1].position + sorted[sorted.length-2].position)/2); rule.gradient_stops.push({position,color:sorted[sorted.length-1].color}); render_rules(); save_rules(false); return; }
+	const remove = event.target.closest("[data-remove-gradient-stop]");
+	if (remove) { const rule = state.rules[Number(remove.dataset.index)], stop_index = Number(remove.dataset.stopIndex); if (!rule || rule.gradient_stops.length <= 1) return; remember_gradient_custom(rule); rule.gradient_stops.splice(stop_index,1); render_rules(); save_rules(false); }
+});
+let active_gradient_drag = null;
+document.addEventListener("pointerdown", event => { const handle = event.target.closest(".gradient-handle"); if (!handle) return; active_gradient_drag = { index:Number(handle.dataset.index), stop_index:Number(handle.dataset.gradientHandle), pointer_id:event.pointerId, track:handle.parentElement }; handle.setPointerCapture(event.pointerId); event.preventDefault(); });
+document.addEventListener("pointermove", event => { if (!active_gradient_drag || event.pointerId !== active_gradient_drag.pointer_id) return; const drag = active_gradient_drag, rule = state.rules[drag.index], stop = rule?.gradient_stops?.[drag.stop_index]; if (!stop) return; const rect = drag.track.getBoundingClientRect(); stop.position = Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100))); const handle = drag.track.querySelector(`[data-gradient-handle="${drag.stop_index}"]`); if (handle) handle.style.left = stop.position+"%"; drag.track.style.setProperty("--gradient",gradient_css(rule.gradient_stops)); drag.track.closest(".gradient-editor")?.querySelector(".gradient-preview")?.style.setProperty("--gradient",gradient_css(rule.gradient_stops)); });
+document.addEventListener("pointerup", event => { if (!active_gradient_drag || event.pointerId !== active_gradient_drag.pointer_id) return; const drag = active_gradient_drag; active_gradient_drag = null; const rule = state.rules[drag.index]; if (!rule) return; const rect = drag.track.getBoundingClientRect(), outside = event.clientX < rect.left-24 || event.clientX > rect.right+24 || event.clientY < rect.top-32 || event.clientY > rect.bottom+32; if (outside && rule.gradient_stops.length > 1) rule.gradient_stops.splice(drag.stop_index,1); rule.gradient_stops.sort((left,right)=>left.position-right.position); remember_gradient_custom(rule); render_rules(); save_rules(false); });
+document.addEventListener("dblclick", event => { const track = event.target.closest("[data-gradient-track]"); if (!track) return; const index = Number(track.dataset.gradientTrack), rule = state.rules[index]; if (!rule || rule.gradient_stops.length >= 12) return; const rect = track.getBoundingClientRect(), position = Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100))); remember_gradient_custom(rule); rule.gradient_stops.push({position,color:gradient_color_at(rule.gradient_stops,position)}); rule.gradient_stops.sort((left,right)=>left.position-right.position); render_rules(); save_rules(false); });
 const rule_presets = {
 	cpu: { name: "High CPU load", metric: "cpu.usage_percent", operator: ">=", threshold: 85, color: "#ff9b42" },
 	gpu: { name: "GPU temperature warning", metric: "gpu.temperature_celsius", operator: ">=", threshold: 75, color: "#ff5733" },
