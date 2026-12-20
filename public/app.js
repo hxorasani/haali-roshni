@@ -44,7 +44,9 @@ function position_color_studio(trigger) {
 }
 function open_color_studio(trigger) {
 	active_color_trigger=trigger;picker_hsl=hex_to_hsl(trigger.dataset.color||"#a78bfaFF");
-	by_id("color-picker-status").textContent="";by_id("color-picker-modal").classList.remove("hidden");
+	by_id("color-picker-status").textContent="";
+	by_id("color-alpha-label").textContent="Intensity";
+	by_id("color-picker-modal").classList.remove("hidden");
 	position_color_studio(trigger);update_color_studio();
 }
 function close_color_studio() {
@@ -69,7 +71,8 @@ function schedule_color_preview(trigger,color) {
 			else if(trigger.id==="fallback-color") {
 				const result=await api("/api/settings/fallback-color",{method:"PUT",body:JSON.stringify({color})});
 				state.fallback_color=result.fallback_color;
-				by_id("fallback-color-status").textContent="Saved · "+color.toUpperCase();
+				update_fallback_intensity_label(result.fallback_intensity);
+				by_id("fallback-color-status").textContent="Saved";
 			} else if(trigger.dataset.ruleField==="color") {
 				const rule=state.rules[Number(trigger.dataset.index)];
 				if(rule) {
@@ -158,16 +161,21 @@ function set_status(online, message) {
 async function load_intensity() {
 	const settings = await api("/api/settings");
 	state.intensity = settings.intensity;
-	state.fallback_color = settings.fallback_color || "#a78bfa";
+	state.fallback_color = settings.fallback_color || "#a78bfaFF";
 	set_color_trigger(by_id("fallback-color"), state.fallback_color);
+	update_fallback_intensity_label(settings.fallback_intensity);
 	by_id("global-intensity").value = state.intensity;
 	update_intensity_label();
+}
+function update_fallback_intensity_label(value = null) {
+	const alpha = value === null ? hex_to_hsl(state.fallback_color).a : Number(value);
+	by_id("fallback-intensity-value").textContent = `${Math.round(alpha)}% brightness`;
 }
 function update_intensity_label() {
 	const value = Number(by_id("global-intensity").value);
 	by_id("intensity-readout-value").textContent = `${value}%`;
 	by_id("header-intensity-value").textContent = `${value}%`;
-	by_id("intensity-status").textContent = value === 100 ? "Full brightness" : value === 0 ? "RGB output off" : `Master output set to ${value}%`;
+	by_id("intensity-status").textContent = value === 100 ? "Automation rules at full brightness" : value === 0 ? "Automation rule output off · fallback and manual colours unaffected" : `Automation rules scaled to ${value}%`;
 	document.querySelectorAll("[data-intensity-preset]").forEach(button => {
 		const active = Number(button.dataset.intensityPreset) === value;
 		button.classList.toggle("active", active);
@@ -759,7 +767,6 @@ async function save_intensity(value) {
 				const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: next_value }) });
 				state.intensity = result.intensity;
 				by_id("intensity-status").textContent = `Applied · ${result.intensity}%`;
-				if (!by_id("automation-enabled").checked) await reapply_saved_lighting();
 			} catch (error) {
 				by_id("intensity-status").textContent = `Could not apply: ${error.message}`;
 			}
