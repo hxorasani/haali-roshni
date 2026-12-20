@@ -8,7 +8,7 @@ test("builds one complete LED update while preserving unselected LEDs", () => {
 	packed.writeUInt32LE(0x00ff00);
 	const payload = build_led_update_payload(original_colors, [1, 4], packed);
 
-	assert.equal(payload.readUInt32LE(0), payload.length - 4);
+	assert.equal(payload.readUInt32LE(0), payload.length);
 	assert.equal(payload.readUInt16LE(4), original_colors.length);
 	const result = Array.from({ length: original_colors.length }, (_, index) => payload.readUInt32LE(6 + index * 4));
 	assert.deepEqual(result, [0x000000, 0x00ff00, 0x445566, 0x778899, 0x00ff00, 0xffffff]);
