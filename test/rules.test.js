@@ -391,3 +391,30 @@ test("queues a new automation cycle when settings change during a running cycle"
 	await new Promise(resolve => setImmediate(resolve));
 	assert.ok(applied.some(args => args[3] === 30));
 });
+
+
+test("waits for an in-flight cycle before completing a lighting refresh", async () => {
+	let release_metrics;
+	let calls = 0;
+	const metrics_wait = new Promise(resolve => { release_metrics = resolve; });
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => {
+			calls++;
+			if (calls === 1) await metrics_wait;
+			return { ...metrics, cpu: { usage_percent: 10 } };
+		},
+		lighting_provider: async () => ({ devices: [{ id: 12, name: "Board" }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	engine.set_fallback_color("#224466");
+	const first_cycle = engine.tick();
+	const refresh = engine.refresh_lighting({ automation_enabled: true });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(applied.length, 0);
+	release_metrics();
+	await Promise.all([first_cycle, refresh]);
+	assert.ok(applied.length >= 1);
+	assert.equal(applied.at(-1)[1], "#224466");
+	assert.equal(engine.get_status().last_cycle.status, "success");
+});
