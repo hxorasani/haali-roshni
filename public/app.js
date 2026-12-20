@@ -220,8 +220,8 @@ function saved_target_fields(rule, index) {
 const metric_limits = {
 	"cpu.usage_percent": { min: 0, max: 100, step: 1, unit: "%" },
 	"memory.used_percent": { min: 0, max: 100, step: 1, unit: "%" },
-	"cpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
-	"gpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
+	"cpu.temperature_celsius": { min: 0, max: 150, step: 1, unit: "°C" },
+	"gpu.temperature_celsius": { min: 0, max: 150, step: 1, unit: "°C" },
 	"gpu.utilization_percent": { min: 0, max: 100, step: 1, unit: "%" },
 	"gpu.memory_used_percent": { min: 0, max: 100, step: 1, unit: "%" }
 };
