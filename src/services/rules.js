@@ -54,7 +54,7 @@ export class RuleEngine {
 				if (!/^([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.test(stop_color) || !Number.isFinite(position) || position < 0 || position > 100) {
 					throw new Error(`Rule ${index + 1} has an invalid gradient stop.`);
 				}
-				return { position, color: `#${stop_color.slice(0, 6).toLowerCase()}ff` };
+				return { position, color: `#${stop_color.toLowerCase().padEnd(8, "f")}` };
 			}).sort((a, b) => a.position - b.position);
 			if (!gradient_stops.length && color) gradient_stops.push({ position: 0, color: `#${color.length === 6 ? color + "ff" : color.slice(0, 6)}` });
 			if (!gradient_stops.length) throw new Error(`Rule ${index + 1} needs at least one colour.`);
@@ -92,7 +92,7 @@ export class RuleEngine {
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
 				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: gradient_stops[0]?.color || `#${color.length === 6 ? color + "ff" : color}`, gradient_stops,
-				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_range_custom, intensity_min, intensity_max, fixed_intensity
+				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, gradient_output_mode: rule.gradient_output_mode === "raw" ? "raw" : "brightness", intensity_min_value, intensity_max_value, intensity_range_custom, intensity_min, intensity_max, fixed_intensity
 			};
 		});
 	}
@@ -107,9 +107,9 @@ export class RuleEngine {
 		const upper_index = ordered.findIndex(stop => stop.position >= intensity);
 		const lower = ordered[upper_index - 1], upper = ordered[upper_index];
 		const ratio = (intensity - lower.position) / (upper.position - lower.position);
-		const lower_rgb = [0, 2, 4].map(index => parseInt(lower.color.slice(index + 1, index + 3), 16));
-		const upper_rgb = [0, 2, 4].map(index => parseInt(upper.color.slice(index + 1, index + 3), 16));
-		return "#" + lower_rgb.map((value, index) => Math.round(value + (upper_rgb[index] - value) * ratio).toString(16).padStart(2, "0")).join("") + "ff";
+		const lower_rgba = [1, 3, 5, 7].map(index => parseInt(lower.color.slice(index, index + 2), 16));
+		const upper_rgba = [1, 3, 5, 7].map(index => parseInt(upper.color.slice(index, index + 2), 16));
+		return "#" + lower_rgba.map((value, index) => Math.round(value + (upper_rgba[index] - value) * ratio).toString(16).padStart(2, "0")).join("");
 	}
 
 	set_fallback_color(color) {
@@ -203,9 +203,12 @@ export class RuleEngine {
 			const rule_intensity = winner.intensity_mode === "dynamic"
 				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
 				: winner.fixed_intensity;
-			const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 			const output_color = this.color_at_intensity(winner.gradient_stops, rule_intensity);
-			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, output_color, intensity].join(":");
+			const gradient_alpha = parseInt(output_color.slice(7, 9), 16) / 255 * 100;
+			const raw_gradient = winner.gradient_output_mode === "raw";
+			const intensity = Math.round((raw_gradient ? gradient_alpha : rule_intensity) * this.automation_intensity / 100);
+			const rgb_color = output_color.slice(0, 7);
+			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, rgb_color, intensity].join(":");
 			if (signature === this.last_applied) return;
 			if (this.active_application) {
 				const previous = this.active_application;
@@ -214,7 +217,7 @@ export class RuleEngine {
 					this.active_application = null;
 				}
 			}
-			await this.lighting_provider.apply(device.id, rgba_to_rgb(output_color), winner, intensity);
+			await this.lighting_provider.apply(device.id, rgb_color, winner, intensity);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
 			this.last_applied = signature;
 		} catch (error) {
@@ -283,8 +286,10 @@ export class RuleEngine {
 		const rule_intensity = rule.intensity_mode === "dynamic"
 			? Math.round(Math.max(rule.intensity_min, Math.min(rule.intensity_max, rule.intensity_min + (value - rule.intensity_min_value) / (rule.intensity_max_value - rule.intensity_min_value) * (rule.intensity_max - rule.intensity_min))))
 			: rule.fixed_intensity;
-		const intensity = Math.round(rule_intensity * this.automation_intensity / 100);
 		const output_color = this.color_at_intensity(rule.gradient_stops, rule_intensity);
+		const gradient_alpha = parseInt(output_color.slice(7, 9), 16) / 255 * 100;
+		const raw_gradient = rule.gradient_output_mode === "raw";
+		const intensity = Math.round((raw_gradient ? gradient_alpha : rule_intensity) * this.automation_intensity / 100);
 		let device;
 		try {
 			if (this.active_application) {
@@ -295,7 +300,7 @@ export class RuleEngine {
 			const devices = devices_result.devices || [];
 			device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
-			await this.lighting_provider.apply(device.id, rgba_to_rgb(output_color), rule, intensity);
+			await this.lighting_provider.apply(device.id, output_color.slice(0, 7), rule, intensity);
 			this.active_application = { device_id: device.id, target: rule.target, zone_id: rule.zone_id, led_id: rule.led_id, led_ids: rule.led_ids || [] };
 			this.last_applied = null;
 			if (this.test_timeout) clearTimeout(this.test_timeout);
