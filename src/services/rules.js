@@ -258,6 +258,9 @@ export class RuleEngine {
 					this.active_application = null;
 				}
 				this.last_applied = null;
+				this.last_cycle.status = "success";
+				this.last_cycle.stage = "no-matching-rule";
+				this.last_cycle.completed_at = new Date().toISOString();
 				return;
 			}
 			this.last_cycle.stage = "apply-winning-rule";
