@@ -32,7 +32,7 @@ export class RuleEngine {
 			const led_ids = Array.isArray(rule.led_ids) ? [...new Set(rule.led_ids.map(Number).filter(Number.isInteger))] : (led_id === null ? [] : [led_id]);
 			const intensity_mode = rule.intensity_mode === "dynamic" ? "dynamic" : "fixed";
 			const intensity_min_value = Number(rule.intensity_min_value ?? threshold);
-			const intensity_max_value = Number(rule.intensity_max_value ?? (Number.isFinite(threshold_max) ? threshold_max : threshold + 100));
+			const intensity_max_value = Number(rule.intensity_max_value ?? (Number.isFinite(threshold_max) && threshold_max > threshold ? threshold_max : threshold + 100));
 			const intensity_min = Number(rule.intensity_min ?? 10);
 			const intensity_max = Number(rule.intensity_max ?? 100);
 			const fixed_intensity = Number(rule.fixed_intensity ?? 100);
