@@ -52,6 +52,17 @@ The installer generates an access token on first install and prints it once. Kee
 
 Find the server address with `hostname -I`, then open `http://SERVER_IP:8787` on your laptop.
 
+## Update an existing installation
+
+A normal `git pull` updates only the development checkout. The systemd service runs the separate installed copy in `/opt/haali-roshni`. After pulling changes, deploy them with:
+
+```bash
+git pull --ff-only
+sudo bash scripts/update.sh
+```
+
+The update script runs the installer, copies the checkout into `/opt/haali-roshni`, and restarts the service. It preserves `/etc/default/haali-roshni` and `/var/lib/haali-roshni`, including the access token and saved settings.
+
 ## Service management
 
 ```bash
