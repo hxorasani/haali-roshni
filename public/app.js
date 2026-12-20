@@ -334,8 +334,14 @@ function render_rules() {
 		const low = control.querySelector('[data-range-endpoint="min"]');
 		const high = control.querySelector('[data-range-endpoint="max"]');
 		const step = Number(input.step) || 1;
-		if (input.dataset.rangeEndpoint === "min" && Number(low.value) >= Number(high.value)) high.value = Math.min(Number(high.max), Number(low.value) + step);
-		if (input.dataset.rangeEndpoint === "max" && Number(high.value) <= Number(low.value)) low.value = Math.max(Number(low.min), Number(high.value) - step);
+		if (input.dataset.rangeEndpoint === "min" && Number(low.value) >= Number(high.value)) {
+			if (Number(low.value) >= Number(high.max)) low.value = Number(high.max) - step;
+			else high.value = Number(low.value) + step;
+		}
+		if (input.dataset.rangeEndpoint === "max" && Number(high.value) <= Number(low.value)) {
+			if (Number(high.value) <= Number(low.min)) high.value = Number(low.min) + step;
+			else low.value = Number(high.value) - step;
+		}
 		const minimum = Number(low.value), maximum = Number(high.value);
 		const bounds = metric_limits[rule.metric];
 		control.style.setProperty("--range-start", ((minimum - bounds.min) / (bounds.max - bounds.min) * 100) + "%");
