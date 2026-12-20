@@ -80,7 +80,11 @@ function schedule_color_preview(trigger,color) {
 				if (stop) {
 					stop.color = color.slice(0, 7).toLowerCase() + "ff";
 					const track = trigger.closest(".gradient-editor")?.querySelector(".gradient-track");
-					if (track) { track.style.setProperty("--gradient", gradient_css(rule.gradient_stops)); const handle = track.querySelector("[data-gradient-handle=\"" + trigger.dataset.ruleStop + "\"]"); if (handle) handle.style.setProperty("--handle-color", color.slice(0, 7)); }
+					if (track) {
+						track.style.setProperty("--gradient", gradient_css(rule.gradient_stops));
+						const handle = track.querySelector("[data-gradient-handle=\"" + trigger.dataset.ruleStop + "\"]");
+						if (handle) handle.style.setProperty("--handle-color", color.slice(0, 7));
+					}
 					if (color_save_timer) clearTimeout(color_save_timer);
 					color_save_timer = setTimeout(() => save_rules(false), 250);
 				}
@@ -88,7 +92,12 @@ function schedule_color_preview(trigger,color) {
 				const stop = new_rule_gradient_stops[Number(trigger.dataset.newGradientStop)];
 				if (stop) {
 					stop.color = color.slice(0, 7).toLowerCase() + "ff";
-					render_new_gradient_editor();
+					const track = trigger.closest(".gradient-editor")?.querySelector(".gradient-track");
+					if (track) {
+						track.style.setProperty("--gradient", gradient_css(new_rule_gradient_stops));
+						const handle = track.querySelector("[data-gradient-handle=\"" + trigger.dataset.newGradientStop + "\"]");
+						if (handle) handle.style.setProperty("--handle-color", color.slice(0, 7));
+					}
 				}
 			} else if(trigger.dataset.ruleField==="color") {
 				const rule=state.rules[Number(trigger.dataset.index)];
@@ -510,8 +519,14 @@ function render_new_gradient_editor() {
 	const stops = new_rule_gradient_stops;
 	container.innerHTML = `<div class="gradient-track" data-gradient-track="new" style="--gradient:${gradient_css(stops)}">${stops.map((stop,index)=>`<button type="button" class="gradient-handle" data-gradient-handle="${index}" data-new-gradient="true" data-color-picker data-new-gradient-stop="${index}" data-color="${stop.color}" style="left:${stop.position}%;--handle-color:${stop.color.slice(0,7)}" aria-label="Edit colour stop ${index+1}"></button>`).join("")}</div><select class="gradient-preset-select" data-new-gradient-preset aria-label="Gradient presets"><option value="">Presets…</option><option>Sunset</option><option>Ocean</option><option>Heat</option><option>Arctic</option><option>Neon</option></select><button type="button" class="gradient-restore" data-new-gradient-restore title="Restore custom gradient" aria-label="Restore custom gradient" ${gradient_custom_memory.new?"":"disabled"}>↶</button>`;
 }
+function ensure_rule_gradient_stops(rule) {
+	if (!Array.isArray(rule.gradient_stops) || !rule.gradient_stops.length) {
+		rule.gradient_stops = [{ position: 0, color: (rule.color || "#ff5733").slice(0, 7) + "ff" }];
+	}
+	return rule.gradient_stops;
+}
 function render_gradient_editor(rule,index) {
-	const stops=rule.gradient_stops?.length?rule.gradient_stops:[{position:0,color:rule.color||"#ff5733ff"}];
+	const stops=ensure_rule_gradient_stops(rule);
 	return `<div class="gradient-editor"><div class="gradient-track" data-gradient-track="${index}" style="--gradient:${gradient_css(stops)}">${stops.map((stop,stop_index)=>`<button type="button" class="gradient-handle" data-gradient-handle="${stop_index}" data-index="${index}" data-color-picker data-rule-stop="${stop_index}" data-color="${stop.color}" style="left:${stop.position}%;--handle-color:${stop.color.slice(0,7)}" aria-label="Edit colour stop ${stop_index+1}"></button>`).join("")}</div><select class="gradient-preset-select" data-gradient-preset-select="${index}" aria-label="Gradient presets"><option value="">Presets…</option><option>Sunset</option><option>Ocean</option><option>Heat</option><option>Arctic</option><option>Neon</option></select><button type="button" class="gradient-restore" data-gradient-restore="${index}" title="Restore custom gradient" aria-label="Restore custom gradient" ${gradient_custom_memory[rule.id]?"":"disabled"}>↶</button></div>`;
 }
 function render_rules() {
@@ -1022,7 +1037,11 @@ function gradient_color_at(stops,position) {
 	return "#"+[0,2,4].map(offset=>Math.round(parseInt(lower.color.slice(offset+1,offset+3),16)+(parseInt(upper.color.slice(offset+1,offset+3),16)-parseInt(lower.color.slice(offset+1,offset+3),16))*ratio).toString(16).padStart(2,"0")).join("")+"ff";
 }
 const gradient_palettes={"Sunset":[["#3420a8",0],["#ef4770",48],["#ffb347",100]],"Ocean":[["#062c70",0],["#00a6c7",52],["#8df3d0",100]],"Heat":[["#20c878",0],["#ffe04b",50],["#f04438",100]],"Arctic":[["#173b9c",0],["#35c8ea",55],["#e7fbff",100]],"Neon":[["#7c3aed",0],["#ec4899",50],["#facc15",100]]};
-function gradient_target(index) { return index==="new"?{stops:new_rule_gradient_stops,save:()=>{gradient_custom_memory.new=new_rule_gradient_stops.map(stop=>({...stop}));localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}}:{rule:state.rules[Number(index)],stops:state.rules[Number(index)]?.gradient_stops}; }
+function gradient_target(index) {
+	if (index === "new") return { stops: new_rule_gradient_stops };
+	const rule = state.rules[Number(index)];
+	return rule ? { rule, stops: ensure_rule_gradient_stops(rule) } : {};
+}
 document.addEventListener("change",event=>{
 	const select=event.target.closest("[data-gradient-preset-select],[data-new-gradient-preset]"); if(!select||!select.value)return;
 	const index=select.hasAttribute("data-new-gradient-preset")?"new":select.dataset.gradientPresetSelect,target=gradient_target(index);if(!target.stops)return;
@@ -1035,9 +1054,15 @@ document.addEventListener("click",event=>{
 	const restore=event.target.closest("[data-gradient-restore],[data-new-gradient-restore]");if(restore){const index=restore.hasAttribute("data-new-gradient-restore")?"new":restore.dataset.gradientRestore,saved=gradient_custom_memory[index==="new"?"new":state.rules[Number(index)]?.id];if(!saved)return;if(index==="new"){new_rule_gradient_stops=saved.map(stop=>({...stop}));render_new_gradient_editor();}else{state.rules[Number(index)].gradient_stops=saved.map(stop=>({...stop}));render_rules();save_rules(false);}return;}
 });
 let active_gradient_drag=null;
-document.addEventListener("pointerdown",event=>{const handle=event.target.closest(".gradient-handle");if(!handle)return;active_gradient_drag={index:handle.dataset.newGradient?"new":handle.dataset.index,stop_index:Number(handle.dataset.gradientHandle),pointer_id:event.pointerId,track:handle.parentElement,handle,start_x:event.clientX,start_y:event.clientY,moved:false};handle.setPointerCapture(event.pointerId);event.preventDefault();});
-document.addEventListener("pointermove",event=>{const drag=active_gradient_drag;if(!drag||event.pointerId!==drag.pointer_id)return;if(Math.abs(event.clientX-drag.start_x)>3||Math.abs(event.clientY-drag.start_y)>3)drag.moved=true;const target=gradient_target(drag.index),stop=target.stops?.[drag.stop_index];if(!stop)return;const rect=drag.track.getBoundingClientRect();stop.position=Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100)));const handle=drag.track.querySelector(`[data-gradient-handle="${drag.stop_index}"]`);if(handle)handle.style.left=stop.position+"%";drag.track.style.setProperty("--gradient",gradient_css(target.stops));});
-document.addEventListener("pointerup",event=>{const drag=active_gradient_drag;if(!drag||event.pointerId!==drag.pointer_id)return;active_gradient_drag=null;if(drag.moved)drag.handle.dataset.dragged="true";const target=gradient_target(drag.index);if(!target.stops)return;const rect=drag.track.getBoundingClientRect(),outside=event.clientX<rect.left-20||event.clientX>rect.right+20||event.clientY<rect.top-24||event.clientY>rect.bottom+24;if(outside&&target.stops.length>1)target.stops.splice(drag.stop_index,1);target.stops.sort((left,right)=>left.position-right.position);if(drag.index==="new"){gradient_custom_memory.new=target.stops.map(stop=>({...stop}));localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}else{remember_gradient_custom(target.rule);render_rules();save_rules(false);}});
+document.addEventListener("pointerdown",event=>{const handle=event.target.closest(".gradient-handle");if(!handle)return;active_gradient_drag={index:handle.dataset.newGradient?"new":handle.dataset.index,stop_index:Number(handle.dataset.gradientHandle),pointer_id:event.pointerId,track:handle.parentElement,handle,start_x:event.clientX,start_y:event.clientY,moved:false};handle.setPointerCapture(event.pointerId);});
+document.addEventListener("pointermove",event=>{const drag=active_gradient_drag;if(!drag||event.pointerId!==drag.pointer_id)return;if(Math.abs(event.clientX-drag.start_x)>3||Math.abs(event.clientY-drag.start_y)>3)drag.moved=true;const target=gradient_target(drag.index),stop=target.stops?.[drag.stop_index];if(!stop)return;const rect=drag.track.getBoundingClientRect();
+	const outside = event.clientY < rect.top - 12 || event.clientY > rect.bottom + 12 || event.clientX < rect.left - 20 || event.clientX > rect.right + 20;
+	drag.handle.classList.toggle("removing", outside && target.stops.length > 1);
+	stop.position=Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100)));
+	const handle=drag.track.querySelector(`[data-gradient-handle="${drag.stop_index}"]`);
+	if(handle)handle.style.left=stop.position+"%";
+	drag.track.style.setProperty("--gradient",gradient_css(target.stops));});
+document.addEventListener("pointerup",event=>{const drag=active_gradient_drag;if(!drag||event.pointerId!==drag.pointer_id)return;active_gradient_drag=null;if(drag.moved)drag.handle.dataset.dragged="true";const target=gradient_target(drag.index);if(!target.stops)return;const rect=drag.track.getBoundingClientRect(),outside=event.clientX<rect.left-20||event.clientX>rect.right+20||event.clientY<rect.top-12||event.clientY>rect.bottom+12;if(outside&&target.stops.length>1)target.stops.splice(drag.stop_index,1);target.stops.sort((left,right)=>left.position-right.position);if(drag.index==="new"){gradient_custom_memory.new=target.stops.map(stop=>({...stop}));localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}else{remember_gradient_custom(target.rule);render_rules();save_rules(false);}});
 document.addEventListener("dblclick",event=>{const track=event.target.closest("[data-gradient-track]");if(!track)return;event.preventDefault();event.stopPropagation();const index=track.dataset.gradientTrack,target=gradient_target(index);if(!target.stops||target.stops.length>=12)return;const rect=track.getBoundingClientRect(),position=Math.round(Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100)));if(index==="new"){gradient_custom_memory.new=target.stops.map(stop=>({...stop}));new_rule_gradient_stops.push({position,color:gradient_color_at(target.stops,position)});new_rule_gradient_stops.sort((left,right)=>left.position-right.position);localStorage.setItem(gradient_memory_key,JSON.stringify(gradient_custom_memory));render_new_gradient_editor();}else{remember_gradient_custom(target.rule);target.stops.push({position,color:gradient_color_at(target.stops,position)});target.stops.sort((left,right)=>left.position-right.position);render_rules();save_rules(false);}});
 const rule_presets = {
 	cpu: { name: "High CPU load", metric: "cpu.usage_percent", operator: ">=", threshold: 85, color: "#ff9b42" },
