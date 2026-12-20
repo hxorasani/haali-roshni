@@ -307,7 +307,13 @@ function render_rules() {
 			const device = rule_device(rule.device_id);
 			if (rule.zone_id === null || rule.zone_id === undefined || !Number.isInteger(Number(rule.zone_id))) rule.zone_id = rule.target === "led" ? zone_for_led(device, rule.led_id) : 0;
 			if (rule.zone_id < 0) rule.zone_id = 0;
-			if (rule.target === "led" && !(rule.led_ids || [rule.led_id]).some(id => zone_led_indices(device, rule.zone_id).includes(Number(id)))) { rule.led_ids = zone_led_indices(device, rule.zone_id).slice(0, 1); rule.led_id = rule.led_ids[0] ?? null; }
+			if (rule.target === "led") {
+				const selected_leds = Array.isArray(rule.led_ids) ? rule.led_ids : (Number.isInteger(rule.led_id) ? [rule.led_id] : []);
+				if (!selected_leds.length || !selected_leds.every(id => zone_led_indices(device, rule.zone_id).includes(Number(id)))) {
+					rule.led_ids = zone_led_indices(device, rule.zone_id).slice(0, 1);
+					rule.led_id = rule.led_ids[0] ?? null;
+				}
+			}
 		}
 		if (["target", "device_id", "zone_id", "intensity_mode"].includes(field)) render_rules();
 		else if (field === "led_ids") input.closest(".rule-card").querySelector(".rule-summary").textContent = rule_summary(rule);
