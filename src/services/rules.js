@@ -36,7 +36,7 @@ export class RuleEngine {
 		this.fallback_devices = new Map();
 		this.last_cycle = { status: "not-run", at: null, stage: "startup", devices: [], error: null };
 		this.rerun_requested = false;
-		this.cycle_waiters = [];
+		this.cycle_promise = null;
 	}
 
 	set_rules(rules) {
@@ -136,12 +136,11 @@ export class RuleEngine {
 		const intensity = Number(value);
 		if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) throw new Error("Automation intensity must be between 0 and 100.");
 		this.automation_intensity = intensity;
-		this.last_applied = null;
 		this.request_rerun();
 	}
 
 	request_rerun() {
-		if (this.running) this.rerun_requested = true;
+		if (this.cycle_promise) this.rerun_requested = true;
 	}
 
 	get_status() {
@@ -218,47 +217,66 @@ export class RuleEngine {
 		return { ...winner, metric_value: values[winner.metric] };
 	}
 
-	async tick() {
-		if (this.test_active) return this.get_status();
-		if (this.running) {
+	tick() {
+		if (this.test_active) return Promise.resolve(this.get_status());
+		if (this.cycle_promise) {
 			this.rerun_requested = true;
-			return new Promise(resolve => this.cycle_waiters.push(resolve));
+			return this.cycle_promise;
 		}
+		this.cycle_promise = this.run_cycles();
+		return this.cycle_promise;
+	}
+
+	async run_cycles() {
+		try {
+			do {
+				this.rerun_requested = false;
+				await this.run_cycle();
+			} while (this.rerun_requested && !this.test_active);
+			return this.get_status();
+		} finally {
+			this.cycle_promise = null;
+		}
+	}
+
+	async run_cycle() {
 		this.running = true;
 		this.last_cycle = { status: "running", at: new Date().toISOString(), stage: "metrics", devices: [], error: null };
 		try {
 			const metrics = await this.metrics_provider();
-			this.last_cycle.stage = "device-discovery";
 			const winner = this.resolve(metrics);
+			this.last_cycle.stage = "device-discovery";
 			const devices_result = await this.lighting_provider();
 			const devices = devices_result.devices || [];
 			const current_ids = new Set(devices.map(device => device.id));
 			for (const device_id of this.fallback_devices.keys()) {
 				if (!current_ids.has(device_id)) this.fallback_devices.delete(device_id);
 			}
-			let fallback_changed = false;
-			this.last_cycle.devices = devices.map(device => ({ device_id: device.id, device: device.name, fallback: "pending" }));
-			for (const device of devices) {
-				this.last_cycle.stage = `fallback-device-${device.id}`;
-				const fallback_signature = `${this.fallback_color}:${this.fallback_intensity}`;
-				if (this.fallback_devices.get(device.id) === fallback_signature) continue;
-				const fallback_output = await this.apply_fallback(device.id, { target: "device" });
-				const device_status = this.last_cycle.devices.find(item => item.device_id === device.id);
-				if (device_status) Object.assign(device_status, { fallback: "sent", fallback_color: this.fallback_color.slice(0, 7), fallback_intensity: this.fallback_intensity, output: fallback_output });
-				this.fallback_devices.set(device.id, fallback_signature);
-				fallback_changed = true;
-			}
-			if (fallback_changed) {
-				this.active_application = null;
-				this.last_applied = null;
-			}
+			this.last_cycle.devices = devices.map(device => ({ device_id: device.id, device: device.name, fallback: "unchanged" }));
+
 			if (!winner) {
-				this.last_cycle.stage = "no-matching-rule";
+				this.last_cycle.stage = "fallback";
 				if (this.active_application) {
-					const previous = this.active_application;
-					if (!current_ids.has(previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
-					await this.apply_fallback(previous.device_id, previous);
+					if (!current_ids.has(this.active_application.device_id)) {
+						throw new Error("The previously controlled OpenRGB device is unavailable.");
+					}
+					this.fallback_devices.delete(this.active_application.device_id);
 					this.active_application = null;
+					this.last_applied = null;
+				}
+				for (const device of devices) {
+					const signature = `${this.fallback_color}:${this.fallback_intensity}`;
+					if (this.fallback_devices.get(device.id) === signature) continue;
+					this.last_cycle.stage = `fallback-device-${device.id}`;
+					const output = await this.apply_fallback(device.id, { target: "device" });
+					this.fallback_devices.set(device.id, signature);
+					const device_status = this.last_cycle.devices.find(item => item.device_id === device.id);
+					if (device_status) Object.assign(device_status, {
+						fallback: "sent",
+						fallback_color: this.fallback_color.slice(0, 7),
+						fallback_intensity: this.fallback_intensity,
+						output
+					});
 				}
 				this.last_applied = null;
 				this.last_cycle.status = "success";
@@ -266,38 +284,75 @@ export class RuleEngine {
 				this.last_cycle.completed_at = new Date().toISOString();
 				return;
 			}
-			this.last_cycle.stage = "apply-winning-rule";
-			const device = devices.find(item => item.id === winner.device_id) || (winner.device_id === null ? devices[0] : null);
+
+			const device = devices.find(item => item.id === winner.device_id)
+				|| (winner.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
+
 			const rule_intensity = winner.intensity_mode === "dynamic"
-				? Math.round(Math.max(winner.intensity_min, Math.min(winner.intensity_max, winner.intensity_min + (winner.metric_value - winner.intensity_min_value) / (winner.intensity_max_value - winner.intensity_min_value) * (winner.intensity_max - winner.intensity_min))))
+				? Math.round(Math.max(winner.intensity_min, Math.min(
+					winner.intensity_max,
+					winner.intensity_min + (winner.metric_value - winner.intensity_min_value)
+						/ (winner.intensity_max_value - winner.intensity_min_value)
+						* (winner.intensity_max - winner.intensity_min)
+				)))
 				: winner.fixed_intensity;
 			const output_color = this.color_at_intensity(winner.gradient_stops, rule_intensity);
 			const gradient_alpha = parseInt(output_color.slice(7, 9), 16) / 255 * 100;
 			const raw_gradient = winner.gradient_output_mode === "raw";
 			const intensity = Math.round((raw_gradient ? gradient_alpha : rule_intensity) * this.automation_intensity / 100);
 			const rgb_color = output_color.slice(0, 7);
-			const signature = [winner.id, device.id, winner.target, winner.zone_id, winner.led_ids?.join(","), winner.led_id, rgb_color, intensity].join(":");
+			const signature = [
+				winner.id, device.id, winner.target, winner.zone_id,
+				winner.led_ids?.join(","), winner.led_id, rgb_color, intensity
+			].join(":");
+
+			if (this.active_application) {
+				const previous = this.active_application;
+				const target_changed = previous.device_id !== device.id
+					|| previous.target !== winner.target
+					|| previous.zone_id !== winner.zone_id
+					|| previous.led_id !== winner.led_id
+					|| JSON.stringify(previous.led_ids || []) !== JSON.stringify(winner.led_ids || []);
+				if (target_changed) {
+					if (!current_ids.has(previous.device_id)) {
+						throw new Error("The previously controlled OpenRGB device is unavailable.");
+					}
+					await this.apply_fallback(previous.device_id, previous);
+					this.active_application = null;
+					this.last_applied = null;
+				}
+			}
+
 			if (signature === this.last_applied) {
 				this.last_cycle.status = "success";
 				this.last_cycle.stage = "unchanged-rule";
-				this.last_cycle.winner = { id: winner.id, name: winner.name, device_id: device.id, target: winner.target, color: rgb_color, intensity };
+				this.last_cycle.winner = {
+					id: winner.id, name: winner.name, device_id: device.id,
+					target: winner.target, color: rgb_color, intensity
+				};
 				this.last_cycle.completed_at = new Date().toISOString();
 				return;
 			}
-			if (this.active_application) {
-				const previous = this.active_application;
-				if (previous.device_id !== device.id || previous.target !== winner.target || previous.zone_id !== winner.zone_id || previous.led_id !== winner.led_id || JSON.stringify(previous.led_ids || []) !== JSON.stringify(winner.led_ids || [])) {
-					await this.apply_fallback(previous.device_id, previous);
-					this.active_application = null;
-				}
-			}
-			await this.lighting_provider.apply(device.id, rgb_color, { ...winner, device_snapshot: device }, intensity, device);
-			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
+
+			this.last_cycle.stage = "apply-winning-rule";
+			await this.lighting_provider.apply(
+				device.id, rgb_color, { ...winner, device_snapshot: device }, intensity, device
+			);
+			this.active_application = {
+				device_id: device.id,
+				target: winner.target,
+				zone_id: winner.zone_id,
+				led_id: winner.led_id,
+				led_ids: winner.led_ids || []
+			};
 			this.last_applied = signature;
 			this.last_cycle.status = "success";
 			this.last_cycle.stage = "complete";
-			this.last_cycle.winner = { id: winner.id, name: winner.name, device_id: device.id, target: winner.target, color: rgb_color, intensity };
+			this.last_cycle.winner = {
+				id: winner.id, name: winner.name, device_id: device.id,
+				target: winner.target, color: rgb_color, intensity
+			};
 			this.last_cycle.completed_at = new Date().toISOString();
 		} catch (error) {
 			this.last_applied = null;
@@ -307,18 +362,8 @@ export class RuleEngine {
 			this.logger.error(`[automation] cycle failed at ${this.last_cycle.stage}: ${error.stack || error.message}`);
 		} finally {
 			this.running = false;
-			if (this.rerun_requested && !this.test_active) {
-				this.rerun_requested = false;
-				setImmediate(async () => {
-					await this.tick();
-					for (const resolve of this.cycle_waiters.splice(0)) resolve(this.get_status());
-				});
-			} else {
-				for (const resolve of this.cycle_waiters.splice(0)) resolve(this.get_status());
-			}
 		}
 	}
-
 	async test_rule(rule_id, metric_value) {
 		if (this.running) throw new Error("Wait for the current automation cycle to finish, then try again.");
 		if (this.test_active && this.active_application) {
@@ -429,6 +474,7 @@ export class RuleEngine {
 	async stop() {
 		if (this.timer) clearInterval(this.timer);
 		this.timer = null;
+		if (this.cycle_promise) await this.cycle_promise;
 		if (this.active_application) {
 			try {
 				await this.apply_fallback(this.active_application.device_id, this.active_application);
