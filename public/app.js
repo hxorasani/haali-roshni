@@ -581,6 +581,8 @@ function render_rules() {
 				</select></label>
 				<label>Threshold<input type="number" data-rule-field="threshold" data-index="${index}" value="${rule.threshold}" step="any"></label><label class="rule-range-field ${["between", "outside"].includes(rule.operator) ? "" : "hidden"}">And<input type="number" data-rule-field="threshold_max" data-index="${index}" value="${rule.threshold_max ?? 90}" step="any"></label>
 				<label>Intensity mode<select data-rule-field="intensity_mode" data-index="${index}"><option value="fixed" ${rule.intensity_mode !== "dynamic" ? "selected" : ""}>Fixed brightness</option><option value="dynamic" ${rule.intensity_mode === "dynamic" ? "selected" : ""}>Dynamic brightness</option></select></label>
+				<label>Gradient output<select data-rule-field="gradient_output_mode" data-index="${index}"><option value="brightness" ${rule.gradient_output_mode !== "raw" ? "selected" : ""}>Metric controls brightness</option><option value="raw" ${rule.gradient_output_mode === "raw" ? "selected" : ""}>Gradient colours control brightness</option></select></label>
+				${rule.gradient_output_mode === "raw" ? '<p class="rule-output-hint">Each gradient stop’s alpha/brightness is used directly. The metric still selects the gradient position.</p>' : ""}
 				${rule.intensity_mode !== "dynamic" ? `<label>Fixed brightness (%)<input type="number" min="0" max="100" data-rule-field="fixed_intensity" data-index="${index}" value="${rule.fixed_intensity ?? 100}"></label>` : ""}
 				${rule.intensity_mode === "dynamic" ? dynamic_range_editor(rule, index) : ""}
 				<label>Target<select data-rule-field="target" data-index="${index}">
@@ -738,7 +740,7 @@ function render_rules() {
 			rule.intensity_max_value = range.maximum;
 			rule.intensity_range_custom = false;
 		}
-		if (["target", "device_id", "zone_id", "intensity_mode", "metric"].includes(field)) render_rules();
+		if (["target", "device_id", "zone_id", "intensity_mode", "gradient_output_mode", "metric"].includes(field)) render_rules();
 		else if (field === "led_ids") input.closest(".rule-card").querySelector(".rule-summary").textContent = rule_summary(rule);
 		else {
 			const card = input.closest(".rule-card");
@@ -1099,7 +1101,7 @@ document.addEventListener("click", async event => {
 			if (!result.matched) status.textContent = "This value does not match the rule. No test colour was applied.";
 			else if (!result.wins && result.winner) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. ${result.winner} has higher priority in normal automation.`;
 			else if (!result.wins) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. This rule is disabled, so normal automation will not select it.`;
-			else status.textContent = `Matched — previewing ${result.color} at ${result.intensity}% on ${result.device}. Normal automation is paused until you stop the test.`;
+			else status.textContent = `Matched — previewing ${result.color} at ${result.intensity}% output brightness on ${result.device}. Normal automation is paused until you stop the test.`;
 		} catch (error) { status.textContent = "Test failed: " + error.message; }
 		finally { test.disabled = false; }
 		return;
