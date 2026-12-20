@@ -1,4 +1,68 @@
 const by_id = id => document.getElementById(id);
+
+let active_color_trigger = null;
+let picker_hsl = { h: 270, s: 90, l: 75, a: 100 };
+function hsl_to_hex(value) {
+	const h=value.h%360,s=value.s/100,l=value.l/100,c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;
+	const rgb=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+	return "#"+[...rgb.map(v=>Math.round((v+m)*255)),Math.round(value.a/100*255)].map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+function hex_to_hsl(hex) {
+	const value=String(hex||"#a78bfaFF").replace(/^#/,"").padEnd(8,"f"),rgb=[0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255),max=Math.max(...rgb),min=Math.min(...rgb),d=max-min;
+	let h=0;
+	if(d) h=max===rgb[0]?60*(((rgb[1]-rgb[2])/d)%6):max===rgb[1]?60*((rgb[2]-rgb[0])/d+2):60*((rgb[0]-rgb[1])/d+4);
+	const l=(max+min)/2,s=d?d/(1-Math.abs(2*l-1)):0;
+	return {h:(h+360)%360,s:s*100,l:l*100,a:parseInt(value.slice(6,8),16)/255*100};
+}
+function set_color_trigger(trigger,color) {
+	const value=/^#[0-9a-f]{6}$/i.test(color||"")?color+"ff":color;
+	trigger.dataset.color=value;trigger.style.setProperty("--swatch",value);
+}
+function update_color_studio() {
+	const hex=hsl_to_hex(picker_hsl);
+	by_id("color-square").style.setProperty("--picker-hue",picker_hsl.h);
+	by_id("color-square-thumb").style.left=picker_hsl.s+"%";
+	by_id("color-square-thumb").style.top=(100-picker_hsl.l)+"%";
+	by_id("color-preview").style.setProperty("--preview-color","rgba("+parseInt(hex.slice(1,3),16)+","+parseInt(hex.slice(3,5),16)+","+parseInt(hex.slice(5,7),16)+","+picker_hsl.a/100+")");
+	by_id("color-hue").value=picker_hsl.h;by_id("color-alpha").value=picker_hsl.a;
+	by_id("color-h").value=Math.round(picker_hsl.h);by_id("color-s").value=Math.round(picker_hsl.s);
+	by_id("color-l").value=Math.round(picker_hsl.l);by_id("color-a").value=Math.round(picker_hsl.a);
+	by_id("color-hex").value=hex.toUpperCase();
+}
+function open_color_studio(trigger) {
+	active_color_trigger=trigger;picker_hsl=hex_to_hsl(trigger.dataset.color||"#a78bfaFF");
+	by_id("color-picker-status").textContent="";by_id("color-picker-modal").classList.remove("hidden");update_color_studio();
+}
+function close_color_studio(){by_id("color-picker-modal").classList.add("hidden");active_color_trigger=null;}
+function update_square(event) {
+	const rect=by_id("color-square").getBoundingClientRect();
+	picker_hsl.s=Math.max(0,Math.min(100,(event.clientX-rect.left)/rect.width*100));
+	picker_hsl.l=100-Math.max(0,Math.min(100,(event.clientY-rect.top)/rect.height*100));update_color_studio();
+}
+document.addEventListener("click",event=>{const trigger=event.target.closest("[data-color-picker]");if(trigger){open_color_studio(trigger);return;}if(event.target.closest("[data-color-picker-close]"))close_color_studio();});
+by_id("color-square").addEventListener("pointerdown",event=>{by_id("color-square").setPointerCapture(event.pointerId);update_square(event);});
+by_id("color-square").addEventListener("pointermove",event=>{if(event.buttons)update_square(event);});
+by_id("color-hue").addEventListener("input",event=>{picker_hsl.h=Number(event.target.value);update_color_studio();});
+by_id("color-alpha").addEventListener("input",event=>{picker_hsl.a=Number(event.target.value);update_color_studio();});
+for(const [id,key] of [["color-h","h"],["color-s","s"],["color-l","l"],["color-a","a"]])by_id(id).addEventListener("change",event=>{picker_hsl[key]=Math.max(0,Math.min(key==="h"?360:100,Number(event.target.value)||0));update_color_studio();});
+by_id("color-hex").addEventListener("change",event=>{const value=event.target.value.trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)){by_id("color-picker-status").textContent="Enter #RRGGBB or #RRGGBBAA.";update_color_studio();return;}picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();});
+by_id("color-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(hsl_to_hex(picker_hsl));by_id("color-picker-status").textContent="Copied.";}catch{by_id("color-picker-status").textContent="Clipboard access unavailable.";}});
+by_id("color-paste").addEventListener("click",async()=>{try{const value=(await navigator.clipboard.readText()).trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))throw new Error();picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();by_id("color-picker-status").textContent="Pasted.";}catch{by_id("color-picker-status").textContent="No valid hex colour could be read.";}});
+by_id("color-apply").addEventListener("click",async()=>{
+	if(!active_color_trigger)return;
+	const trigger=active_color_trigger,color=hsl_to_hex(picker_hsl);set_color_trigger(trigger,color);
+	trigger.dispatchEvent(new Event("change",{bubbles:true}));
+	if(trigger.id==="fallback-color"){
+		trigger.disabled=true;
+		try{const result=await api("/api/settings/fallback-color",{method:"PUT",body:JSON.stringify({color})});state.fallback_color=result.fallback_color;by_id("fallback-color-status").textContent="Saved · "+color.toUpperCase();}
+		catch(error){set_color_trigger(trigger,state.fallback_color);by_id("fallback-color-status").textContent="Could not save: "+error.message;}
+		finally{trigger.disabled=false;}
+	}
+	if(trigger.dataset.ruleField==="color"){const rule=state.rules[Number(trigger.dataset.index)];if(rule){rule.color=color;await save_rules(false);}}
+	close_color_studio();
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!by_id("color-picker-modal").classList.contains("hidden"))close_color_studio();});
+
 function create_id() {
 	if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
 	const bytes = new Uint8Array(16);
@@ -45,7 +109,7 @@ async function load_intensity() {
 	const settings = await api("/api/settings");
 	state.intensity = settings.intensity;
 	state.fallback_color = settings.fallback_color || "#a78bfa";
-	by_id("fallback-color").value = state.fallback_color;
+	set_color_trigger(by_id("fallback-color"), state.fallback_color);
 	by_id("global-intensity").value = state.intensity;
 	update_intensity_label();
 }
@@ -114,13 +178,13 @@ async function refresh_devices() {
 			const zones = device.zones.map((zone, zone_id) => `
 				<div class="lighting-row zone-control ${zone.leds_count ? "" : "unavailable"}">
 					<div class="lighting-label"><strong>${escape_html(zone.name)}</strong><span>${zone.leds_count} LEDs</span></div>
-					<input type="color" value="${lighting_value(`${device.id}:zone:${zone_id}`)}" data-zone-color="${zone_id}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
+					<input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:zone:${zone_id}`)}" data-zone-color="${zone_id}" style="--swatch:${lighting_value(`${device.id}:zone:${zone_id}`)}" aria-label="Colour for ${escape_html(zone.name)}" ${zone.leds_count ? "" : "disabled"}>
 					<button data-zone-id="${zone_id}" class="apply-zone" ${zone.leds_count ? "" : "disabled"}>Apply zone</button>
 				</div>`).join("");
 			const leds = device.leds.map((led, led_id) => `
 				<div class="led-control">
 					<span class="led-number">LED ${led_id + 1}</span>
-					<input type="color" value="${lighting_value(`${device.id}:led:${led_id}`)}" data-led-color="${led_id}" aria-label="Colour for LED ${led_id + 1}">
+					<input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:led:${led_id}`)}" data-led-color="${led_id}" style="--swatch:${lighting_value(`${device.id}:led:${led_id}`)}" aria-label="Colour for LED ${led_id + 1}">
 					<button class="apply-led secondary" data-led-id="${led_id}" aria-label="Apply colour to LED ${led_id + 1}">Apply</button>
 				</div>`).join("");
 			return `
@@ -128,7 +192,7 @@ async function refresh_devices() {
 					<div class="device-heading"><div><h3>${escape_html(device.display_name || device.name)}</h3><p>${escape_html(device.vendor)} · ${device.leds.length} LEDs · ${device.zones.length} zones</p></div><span class="tag online-tag">Connected</span></div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Whole device</strong><span>Set every LED to the same colour</span></div></div>
-						<div class="lighting-row"><input type="color" value="${lighting_value(`${device.id}:device`)}" id="device-color-${device.id}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
+						<div class="lighting-row"><input type="color" data-color-picker data-lighting-color data-color="${lighting_value(`${device.id}:device`)}" id="device-color-${device.id}" style="--swatch:${lighting_value(`${device.id}:device`)}" aria-label="Whole device colour"><button data-device-id="${device.id}" class="apply-color">Apply to all</button></div>
 					</div>
 					<div class="lighting-section">
 						<div class="lighting-section-heading"><div><strong>Zones</strong><span>Change one lighting zone at a time</span></div></div>
@@ -140,16 +204,16 @@ async function refresh_devices() {
 					</div>
 				</article>`;
 		}).join("");
-		container.querySelectorAll("input[type=\"color\"]").forEach(input => input.addEventListener("input", () => { const card = input.closest(".device-card"); const device_id = Number(card.querySelector(".apply-color").dataset.deviceId); const key = input.id ? `${device_id}:device` : input.dataset.zoneColor !== undefined ? `${device_id}:zone:${input.dataset.zoneColor}` : `${device_id}:led:${input.dataset.ledColor}`; remember_lighting(key, input.value); }));
+		container.querySelectorAll("[data-lighting-color]").forEach(input => input.addEventListener("change", () => { const card = input.closest(".device-card"); const device_id = Number(card.querySelector(".apply-color").dataset.deviceId); const key = input.dataset.deviceColor !== undefined ? `${device_id}:device` : input.dataset.zoneColor !== undefined ? `${device_id}:zone:${input.dataset.zoneColor}` : `${device_id}:led:${input.dataset.ledColor}`; remember_lighting(key, input.dataset.color); }));
 		container.querySelectorAll(".apply-color").forEach(button => button.addEventListener("click", () => apply_lighting("/api/openrgb/color", {
-			device_id: Number(button.dataset.deviceId), color: by_id(`device-color-${button.dataset.deviceId}`).value
+			device_id: Number(button.dataset.deviceId), color: by_id(`device-color-${button.dataset.deviceId}`).dataset.color
 		}, button)));
 		container.querySelectorAll(".apply-zone").forEach(button => button.addEventListener("click", () => {
 			const card = button.closest(".device-card");
 			apply_lighting("/api/openrgb/zone-color", {
 				device_id: Number(card.querySelector(".apply-color").dataset.deviceId),
 				zone_id: Number(button.dataset.zoneId),
-				color: card.querySelector(`[data-zone-color="${button.dataset.zoneId}"]`).value
+				color: card.querySelector(`[data-zone-color="${button.dataset.zoneId}"]`).dataset.color
 			}, button, "Zone updated");
 		}));
 		container.querySelectorAll(".apply-led").forEach(button => button.addEventListener("click", () => {
@@ -157,7 +221,7 @@ async function refresh_devices() {
 			const device_id = Number(card.querySelector(".apply-color").dataset.deviceId);
 			apply_lighting("/api/openrgb/led-color", {
 				device_id, led_id: Number(button.dataset.ledId),
-				color: card.querySelector(`[data-led-color="${button.dataset.ledId}"]`).value
+				color: card.querySelector(`[data-led-color="${button.dataset.ledId}"]`).dataset.color
 			}, button);
 		}));
 		const device_select = by_id("rule-device");
@@ -373,7 +437,7 @@ function render_rules() {
 	list.querySelectorAll("[data-rule-field]").forEach(input => input.addEventListener("change", async () => {
 		const rule = state.rules[Number(input.dataset.index)];
 		const field = input.dataset.ruleField;
-		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : field === "color" ? input.dataset.color : input.value;
 		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (input.type === "number" && !Number.isFinite(rule[field])) return;
 		if (["intensity_min", "intensity_max"].includes(field)) {
@@ -540,25 +604,13 @@ by_id("global-intensity").addEventListener("change", () => {
 	intensity_timer = null;
 	save_intensity(Number(by_id("global-intensity").value));
 });
-by_id("fallback-color").addEventListener("change", async () => {
-	const picker = by_id("fallback-color");
-	picker.disabled = true;
-	try {
-		const result = await api("/api/settings/fallback-color", { method: "PUT", body: JSON.stringify({ color: picker.value }) });
-		state.fallback_color = result.fallback_color;
-		by_id("fallback-color-status").textContent = `Saved · ${result.fallback_color.toUpperCase()}`;
-	} catch (error) {
-		picker.value = state.fallback_color;
-		by_id("fallback-color-status").textContent = `Could not save: ${error.message}`;
-	} finally { picker.disabled = false; }
-});
 by_id("refresh-devices").addEventListener("click", refresh_devices);
 by_id("add-rule").addEventListener("click", async () => {
 	const target = by_id("rule-target").value;
 	state.rules.push({
 		id: create_id(), name: by_id("rule-name").value.trim() || `Rule ${state.rules.length + 1}`,
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
-		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
+		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").dataset.color,
 		intensity_mode: by_id("rule-intensity-mode").value,
 		intensity_min_value: Number(by_id("rule-intensity-min-value").value),
 		intensity_max_value: Number(by_id("rule-intensity-max-value").value),
