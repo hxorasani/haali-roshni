@@ -580,7 +580,7 @@ function render_rules() {
 				<div class="rule-test-heading"><strong>Simulate rule behaviour</strong><span>Test values do not change real telemetry or saved settings.</span></div>
 				<div class="rule-test-controls">
 					<label>${escape_html(metric_label(rule.metric))} (${escape_html(metric_limits[rule.metric]?.unit || "value")})<input type="number" step="any" data-rule-test-value="${index}" value="${Number(rule.threshold)}" min="${metric_limits[rule.metric]?.min ?? 0}" max="${metric_limits[rule.metric]?.max ?? 100}"></label>
-					<button type="button" class="primary-button" data-rule-test="${index}">Preview on LEDs</button>
+					<button type="button" data-rule-test="${index}">Preview on LEDs</button>
 					<button type="button" class="secondary" data-rule-test-stop>Stop test</button>
 				</div>
 				<p class="rule-test-status muted" data-rule-test-status="${index}">Choose a simulated value, then preview the rule on your lighting.</p>
@@ -1084,7 +1084,8 @@ document.addEventListener("click", async event => {
 		try {
 			const result = await api("/api/automation/test", { method: "POST", body: JSON.stringify({ rule_id: rule.id, metric_value: Number(input.value) }) });
 			if (!result.matched) status.textContent = "This value does not match the rule. No test colour was applied.";
-			else if (!result.wins) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. ${result.winner} has higher priority in normal automation.`;
+			else if (!result.wins && result.winner) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. ${result.winner} has higher priority in normal automation.`;
+			else if (!result.wins) status.textContent = `Matched and previewed ${result.color} at ${result.intensity}% on ${result.device}. This rule is disabled, so normal automation will not select it.`;
 			else status.textContent = `Matched — previewing ${result.color} at ${result.intensity}% on ${result.device}. Normal automation is paused until you stop the test.`;
 		} catch (error) { status.textContent = "Test failed: " + error.message; }
 		finally { test.disabled = false; }
