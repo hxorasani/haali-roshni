@@ -154,12 +154,13 @@ export class OpenRgb {
 		});
 	}
 
-	async set_zone_color(device_id, zone_id, color, intensity = 100) {
+	async set_zone_color(device_id, zone_id, color, intensity = 100, device_snapshot = null) {
 		const packed = color_to_buffer(color,intensity);
 		return this.with_connection(async (connection, version) => {
 			if (version < 0) throw new Error("OpenRGB protocol negotiation failed.");
-			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
-			const device = parse_device(device_id, frame.payload, version);
+			const frame = device_snapshot?.id === device_id && Array.isArray(device_snapshot.zones)
+				? null : await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
+			const device = frame ? parse_device(device_id, frame.payload, version) : device_snapshot;
 			if (!Number.isInteger(zone_id) || zone_id < 0 || zone_id >= device.zones.length) throw new Error("The selected OpenRGB zone is no longer available.");
 			const zone = device.zones[zone_id];
 			if (!zone.leds_count) throw new Error("This zone has no addressable LEDs.");
@@ -172,13 +173,14 @@ export class OpenRgb {
 			return { applied: true, device: device.name, zone: zone.name, led_count: zone.leds_count, color };
 		});
 	}
-	async set_led_colors(device_id, led_ids, color, intensity = 100) {
+	async set_led_colors(device_id, led_ids, color, intensity = 100, device_snapshot = null) {
 		const selected_ids = [...new Set((Array.isArray(led_ids) ? led_ids : [led_ids]).map(Number))];
 		if (!selected_ids.length || selected_ids.some(id => !Number.isInteger(id) || id < 0)) throw new Error("Select at least one valid LED.");
 		const packed = color_to_buffer(color,intensity);
 		return this.with_connection(async (connection, version) => {
-			const frame = await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
-			const device = parse_device(device_id, frame.payload, version);
+			const frame = device_snapshot?.id === device_id && Array.isArray(device_snapshot.leds) && Array.isArray(device_snapshot.colors)
+				? null : await connection.request(device_id, PACKET.controller_data, Buffer.from([version, 0, 0, 0]));
+			const device = frame ? parse_device(device_id, frame.payload, version) : device_snapshot;
 			if (selected_ids.some(id => id >= device.leds.length)) throw new Error("The selected LED is no longer available.");
 			if (selected_ids.length === 1) {
 				const payload = Buffer.alloc(8);
@@ -196,14 +198,18 @@ export class OpenRgb {
 		return this.set_led_colors(device_id, [led_id], color, intensity);
 	}
 
-	async set_device_color(device_id,color,intensity=100){
+	async set_device_color(device_id,color,intensity=100,device_snapshot=null){
 		const packed=color_to_buffer(color,intensity);
 		return this.with_connection(async(connection,version)=>{
-			const count_frame=await connection.request(0,PACKET.controller_count),count=count_frame.payload.readUInt32LE(0);
-			const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
-			if(!ids.includes(device_id))throw new Error("The selected OpenRGB device is no longer available. Refresh the device list.");
-			const request=Buffer.alloc(version?4:0);if(version)request.writeUInt32LE(version);
-			const frame=await connection.request(device_id,PACKET.controller_data,request),device=parse_device(device_id,frame.payload,version);
+			let device = device_snapshot?.id === device_id && Array.isArray(device_snapshot.leds) ? device_snapshot : null;
+			if (!device) {
+				const count_frame=await connection.request(0,PACKET.controller_count),count=count_frame.payload.readUInt32LE(0);
+				const ids=version>=6?Array.from({length:count},(_,i)=>count_frame.payload.readUInt32LE(4+i*4)):Array.from({length:count},(_,i)=>i);
+				if(!ids.includes(device_id))throw new Error("The selected OpenRGB device is no longer available. Refresh the device list.");
+				const request=Buffer.alloc(version?4:0);if(version)request.writeUInt32LE(version);
+				const frame=await connection.request(device_id,PACKET.controller_data,request);
+				device=parse_device(device_id,frame.payload,version);
+			}
 			if(!device.leds.length)throw new Error("The selected device has no individually addressable LEDs.");
 			const payload=Buffer.alloc(6+device.leds.length*4);payload.writeUInt32LE(payload.length-4,0);payload.writeUInt16LE(device.leds.length,4);
 			for(let i=0;i<device.leds.length;i++)packed.copy(payload,6+i*4);
