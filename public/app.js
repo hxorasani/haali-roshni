@@ -217,8 +217,20 @@ async function refresh_metrics() {
 		by_id("memory-detail").textContent = `${memory}% of ${format_bytes(metrics.memory.total_bytes)}`;
 		by_id("memory-meter").style.width = `${memory}%`;
 		by_id("gpu-usage").textContent = gpu ? `${gpu.utilization_percent}%` : "—";
-		by_id("gpu-detail").textContent = gpu ? `${gpu.name} · ${gpu.temperature_celsius}°C · ${gpu.memory_used_mib}/${gpu.memory_total_mib} MiB` : "No NVIDIA GPU data (nvidia-smi unavailable)";
+		by_id("gpu-detail").textContent = gpu ? [
+			`${gpu.name}`, Number.isFinite(gpu.temperature_celsius) ? `${gpu.temperature_celsius}°C` : null,
+			Number.isFinite(gpu.power_watts) ? `${gpu.power_watts} W` : null,
+			Number.isFinite(gpu.fan_speed_percent) ? `Fan ${gpu.fan_speed_percent}%` : null,
+			Number.isFinite(gpu.graphics_clock_mhz) ? `${gpu.graphics_clock_mhz} MHz` : null,
+			Number.isFinite(gpu.memory_used_mib) && Number.isFinite(gpu.memory_total_mib) ? `${gpu.memory_used_mib}/${gpu.memory_total_mib} MiB` : null
+		].filter(Boolean).join(" · ") : "No NVIDIA GPU data (nvidia-smi unavailable)";
 		by_id("gpu-meter").style.width = `${gpu?.utilization_percent || 0}%`;
+		by_id("disk-used").textContent = metrics.disk?.used_percent === null || metrics.disk?.used_percent === undefined ? "—" : `${metrics.disk.used_percent}%`;
+		by_id("disk-detail").textContent = metrics.disk?.total_bytes ? `${format_bytes(metrics.disk.used_bytes)} of ${format_bytes(metrics.disk.total_bytes)}` : "Root filesystem unavailable";
+		by_id("disk-meter").style.width = `${metrics.disk?.used_percent || 0}%`;
+		const receive = metrics.network?.receive_mib_s, transmit = metrics.network?.transmit_mib_s;
+		by_id("network-rate").textContent = receive === null || receive === undefined ? "—" : `↓ ${receive.toFixed(2)}`;
+		by_id("network-detail").textContent = receive === null || receive === undefined ? "Sampling network activity…" : `MiB/s receive · ↑ ${transmit.toFixed(2)} MiB/s transmit`;
 		by_id("hostname").textContent = metrics.host.hostname;
 		by_id("host-detail").textContent = `${metrics.host.platform} · ${metrics.host.architecture}`;
 		by_id("last-updated").textContent = `Updated ${new Date(metrics.timestamp).toLocaleTimeString()}`;
@@ -227,7 +239,7 @@ async function refresh_metrics() {
 		set_section_preview("preview-system", [
 			`CPU ${cpu === null ? "—" : cpu + "%"}`,
 			`RAM ${memory}%`,
-				gpu ? `GPU ${gpu.utilization_percent}% · ${gpu.temperature_celsius}°` : "GPU —"
+				gpu ? `GPU ${gpu.utilization_percent}% · ${gpu.temperature_celsius}° · ${Number.isFinite(gpu.power_watts) ? gpu.power_watts + "W" : "power n/a"}` : "GPU —"
 		]);
 		const hottest = [...sensors].filter(sensor => Number.isFinite(sensor.celsius)).sort((a, b) => b.celsius - a.celsius).slice(0, 3);
 		set_section_preview("preview-temperatures", hottest.length
@@ -374,10 +386,18 @@ function saved_target_fields(rule, index) {
 const metric_limits = {
 	"cpu.usage_percent": { min: 0, max: 100, step: 1, unit: "%" },
 	"memory.used_percent": { min: 0, max: 100, step: 1, unit: "%" },
-	"cpu.temperature_celsius": { min: 0, max: 150, step: 1, unit: "°C" },
-	"gpu.temperature_celsius": { min: 0, max: 150, step: 1, unit: "°C" },
+	"cpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
+	"gpu.temperature_celsius": { min: -20, max: 150, step: 1, unit: "°C" },
 	"gpu.utilization_percent": { min: 0, max: 100, step: 1, unit: "%" },
-	"gpu.memory_used_percent": { min: 0, max: 100, step: 1, unit: "%" }
+	"gpu.memory_used_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"gpu.power_watts": { min: 0, max: 1000, step: 1, unit: "W" },
+	"gpu.memory_used_mib": { min: 0, max: 100000, step: 1, unit: " MiB" },
+	"gpu.fan_speed_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"gpu.graphics_clock_mhz": { min: 0, max: 10000, step: 10, unit: " MHz" },
+	"cpu.load_average_1m": { min: 0, max: 1024, step: 0.1, unit: "" },
+	"disk.used_percent": { min: 0, max: 100, step: 1, unit: "%" },
+	"network.receive_mib_s": { min: 0, max: 100000, step: 0.1, unit: " MiB/s" },
+	"network.transmit_mib_s": { min: 0, max: 100000, step: 0.1, unit: " MiB/s" }
 };
 function metric_range(metric, operator, threshold, threshold_max) {
 	const limits = metric_limits[metric] || { min: 0, max: 100, step: 1, unit: "" };
@@ -402,7 +422,15 @@ function apply_metric_limits(input, metric) {
 	input.step = limits.step;
 }
 function metric_label(metric) {
-	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "cpu.temperature_celsius": "CPU temperature", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage", "gpu.memory_used_percent": "GPU memory usage" })[metric] || metric;
+	return ({
+		"cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage",
+		"cpu.temperature_celsius": "CPU temperature", "gpu.temperature_celsius": "GPU temperature",
+		"gpu.utilization_percent": "GPU usage", "gpu.memory_used_percent": "GPU memory usage",
+		"gpu.power_watts": "GPU power draw", "gpu.memory_used_mib": "GPU memory used",
+		"gpu.fan_speed_percent": "GPU fan speed", "gpu.graphics_clock_mhz": "GPU graphics clock",
+		"cpu.load_average_1m": "CPU load average (1 min)", "disk.used_percent": "Root disk usage",
+		"network.receive_mib_s": "Network receive rate", "network.transmit_mib_s": "Network transmit rate"
+	})[metric] || metric;
 }
 function rule_summary(rule) {
 	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
@@ -473,7 +501,15 @@ function render_rules() {
 					<option value="cpu.temperature_celsius" ${rule.metric === "cpu.temperature_celsius" ? "selected" : ""}>CPU temperature</option>
 					<option value="gpu.temperature_celsius" ${rule.metric === "gpu.temperature_celsius" ? "selected" : ""}>GPU temperature</option>
 					<option value="gpu.utilization_percent" ${rule.metric === "gpu.utilization_percent" ? "selected" : ""}>GPU usage</option>
-					<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory</option>
+					<option value="gpu.memory_used_percent" ${rule.metric === "gpu.memory_used_percent" ? "selected" : ""}>GPU memory (%)</option>
+					<option value="gpu.power_watts" ${rule.metric === "gpu.power_watts" ? "selected" : ""}>GPU power (W)</option>
+					<option value="gpu.memory_used_mib" ${rule.metric === "gpu.memory_used_mib" ? "selected" : ""}>GPU memory used (MiB)</option>
+					<option value="gpu.fan_speed_percent" ${rule.metric === "gpu.fan_speed_percent" ? "selected" : ""}>GPU fan speed (%)</option>
+					<option value="gpu.graphics_clock_mhz" ${rule.metric === "gpu.graphics_clock_mhz" ? "selected" : ""}>GPU graphics clock (MHz)</option>
+					<option value="cpu.load_average_1m" ${rule.metric === "cpu.load_average_1m" ? "selected" : ""}>CPU load average (1 min)</option>
+					<option value="disk.used_percent" ${rule.metric === "disk.used_percent" ? "selected" : ""}>Disk usage (root, %)</option>
+					<option value="network.receive_mib_s" ${rule.metric === "network.receive_mib_s" ? "selected" : ""}>Network receive (MiB/s)</option>
+					<option value="network.transmit_mib_s" ${rule.metric === "network.transmit_mib_s" ? "selected" : ""}>Network transmit (MiB/s)</option>
 				</select></label>
 				<label>Condition<select data-rule-field="operator" data-index="${index}">
 					<option value=">=" ${rule.operator === ">=" ? "selected" : ""}>At least</option><option value=">" ${rule.operator === ">" ? "selected" : ""}>Above</option><option value="<=" ${rule.operator === "<=" ? "selected" : ""}>At most</option><option value="<" ${rule.operator === "<" ? "selected" : ""}>Below</option><option value="==" ${rule.operator === "==" ? "selected" : ""}>Exactly</option><option value="between" ${rule.operator === "between" ? "selected" : ""}>Between</option><option value="outside" ${rule.operator === "outside" ? "selected" : ""}>Outside range</option>
