@@ -610,38 +610,104 @@ function restore_disclosures(root = document) {
 	});
 }
 restore_disclosures();
-const dashboard_layout_key = "haali_roshni_dashboard_columns_v2";
+const dashboard_layout_key = "haali_roshni_dashboard_columns_v3";
+const dashboard_order_key = "haali_roshni_dashboard_order_v1";
+const dashboard = by_id("dashboard");
+const dashboard_section_ids = ["section-system", "section-sensors", "section-global-lighting", "section-devices", "section-automation"];
+let dashboard_dragged_section = null;
+function dashboard_sections() {
+	return [...dashboard.querySelectorAll(".global-section")];
+}
+function save_dashboard_order() {
+	const layout = [...dashboard.querySelectorAll(".dashboard-column")].map(column => [...column.querySelectorAll(":scope > .global-section")].map(section => section.dataset.persistKey));
+	try { localStorage.setItem(dashboard_order_key, JSON.stringify(layout)); } catch {}
+}
+function attach_dashboard_drag(section) {
+	section.draggable = true;
+	section.addEventListener("dragstart", event => {
+		if (!event.target.closest(".section-drag-handle")) { event.preventDefault(); return; }
+		dashboard_dragged_section = section;
+		section.classList.add("dragging");
+		event.dataTransfer.effectAllowed = "move";
+		event.dataTransfer.setData("text/plain", section.dataset.persistKey);
+	});
+	section.addEventListener("dragend", () => {
+		section.classList.remove("dragging");
+		dashboard.querySelectorAll(".drop-before").forEach(item => item.classList.remove("drop-before"));
+		dashboard_dragged_section = null;
+		save_dashboard_order();
+	});
+	section.addEventListener("dragover", event => {
+		if (!dashboard_dragged_section || dashboard_dragged_section === section) return;
+		event.preventDefault();
+		section.classList.add("drop-before");
+	});
+	section.addEventListener("dragleave", () => section.classList.remove("drop-before"));
+	section.addEventListener("drop", event => {
+		if (!dashboard_dragged_section || dashboard_dragged_section === section) return;
+		event.preventDefault();
+		section.classList.remove("drop-before");
+		section.parentElement.insertBefore(dashboard_dragged_section, section);
+		save_dashboard_order();
+	});
+	const summary = section.querySelector(":scope > summary");
+	if (summary && !summary.querySelector(".section-drag-handle")) {
+		const handle = document.createElement("span");
+		handle.className = "section-drag-handle";
+		handle.textContent = "⠿";
+		handle.title = "Drag to move section";
+		handle.setAttribute("aria-hidden", "true");
+		summary.append(handle);
+	}
+}
+function arrange_dashboard_columns(count, saved_layout = null) {
+	const sections = dashboard_sections();
+	const columns = Array.from({ length: count }, () => {
+		const column = document.createElement("div");
+		column.className = "dashboard-column";
+		column.addEventListener("dragover", event => { if (dashboard_dragged_section) event.preventDefault(); });
+		column.addEventListener("drop", event => {
+			if (!dashboard_dragged_section || event.target.closest(".global-section")) return;
+			event.preventDefault();
+			column.append(dashboard_dragged_section);
+			save_dashboard_order();
+		});
+		return column;
+	});
+	if (saved_layout) {
+		const by_key = new Map(sections.map(section => [section.dataset.persistKey, section]));
+		const placed = new Set();
+		saved_layout.forEach((keys, index) => {
+			if (!columns[index]) return;
+			keys.forEach(key => {
+				const section = by_key.get(key);
+				if (section && !placed.has(section)) { columns[index].append(section); placed.add(section); }
+			});
+		});
+		sections.forEach(section => { if (!placed.has(section)) columns[columns.reduce((best, column, index) => column.children.length < columns[best].children.length ? index : best, 0)].append(section); });
+	} else {
+		sections.forEach((section, index) => columns[index % count].append(section));
+	}
+	dashboard.replaceChildren(...columns);
+	columns.forEach(column => column.querySelectorAll(".global-section").forEach(attach_dashboard_drag));
+	dashboard.dataset.columns = String(count);
+	dashboard.style.setProperty("--dashboard-columns", count);
+	save_dashboard_order();
+}
 function set_dashboard_columns(value) {
 	const columns = Math.max(1, Math.min(3, Number(value) || 1));
-	const dashboard = by_id("dashboard");
-	dashboard.dataset.columns = String(columns);
-	dashboard.style.setProperty("--dashboard-columns", columns);
-	document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
-		button.setAttribute("aria-pressed", String(Number(button.dataset.dashboardColumns) === columns));
-	});
+	document.querySelectorAll("[data-dashboard-columns]").forEach(button => button.setAttribute("aria-pressed", String(Number(button.dataset.dashboardColumns) === columns)));
+	arrange_dashboard_columns(columns);
 	try { localStorage.setItem(dashboard_layout_key, String(columns)); } catch {}
 }
-document.querySelectorAll("[data-dashboard-columns]").forEach(button => {
-	button.addEventListener("click", () => set_dashboard_columns(button.dataset.dashboardColumns));
-});
 let saved_dashboard_columns = 3;
-try { saved_dashboard_columns = Number(localStorage.getItem(dashboard_layout_key)) || 1; } catch {}
-set_dashboard_columns(saved_dashboard_columns);
-const dashboard_width_key = "haali_roshni_dashboard_width_v2";
-function set_dashboard_width(value) {
-	const wide = value === "wide";
-	document.querySelector(".shell").classList.toggle("dashboard-wide", wide);
-	document.querySelectorAll("[data-dashboard-width]").forEach(button => {
-		button.setAttribute("aria-pressed", String(button.dataset.dashboardWidth === (wide ? "wide" : "contained")));
-	});
-	try { localStorage.setItem(dashboard_width_key, wide ? "wide" : "contained"); } catch {}
-}
-document.querySelectorAll("[data-dashboard-width]").forEach(button => {
-	button.addEventListener("click", () => set_dashboard_width(button.dataset.dashboardWidth));
-});
-let saved_dashboard_width = "wide";
-try { saved_dashboard_width = localStorage.getItem(dashboard_width_key) || "contained"; } catch {}
-set_dashboard_width(saved_dashboard_width);
+let saved_dashboard_order = null;
+try {
+	saved_dashboard_columns = Number(localStorage.getItem(dashboard_layout_key)) || 3;
+	saved_dashboard_order = JSON.parse(localStorage.getItem(dashboard_order_key) || "null");
+} catch {}
+arrange_dashboard_columns(Math.max(1, Math.min(3, saved_dashboard_columns)), saved_dashboard_order);
+document.querySelectorAll("[data-dashboard-columns]").forEach(button => button.addEventListener("click", () => set_dashboard_columns(button.dataset.dashboardColumns)));
 
 by_id("login-form").addEventListener("submit", async event => {
 	event.preventDefault(); state.token = by_id("access-token").value.trim();
