@@ -218,7 +218,8 @@ test("fixed rule brightness is applied as its own percentage", async () => {
 	assert.equal(applied[3], 37);
 });
 
-\ntest("matches NVIDIA power, fan, clock, load, disk, and network telemetry", () => {
+
+test("matches NVIDIA power, fan, clock, load, disk, and network telemetry", () => {
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	const expanded = {
 		...metrics, cpu: { ...metrics.cpu, load_average: [5.2, 4.1, 3.0] },
