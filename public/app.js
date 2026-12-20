@@ -534,7 +534,7 @@ function render_rules() {
 			<div class="rule-card-top">
 				<label class="toggle rule-enabled"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}><span class="sr-only">Enabled</span></label>
 				<input class="rule-name-input" aria-label="Rule name" data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || `Rule ${index + 1}`)}" maxlength="64">
-				<span class="rule-color-chip" aria-label="Rule colour" style="--swatch:${rule.gradient_stops?.[0]?.color || rule.color}"></span>
+				<span class="rule-color-chip" aria-label="Rule colour" style="--swatch:${gradient_css(rule.gradient_stops?.length ? rule.gradient_stops : [{ position: 0, color: rule.color }])}"></span>
 				<span class="rule-priority">#${index + 1}</span>
 				<button class="icon-button rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority" aria-label="Move rule up">↑</button>
 				<button class="icon-button rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority" aria-label="Move rule down">↓</button>
