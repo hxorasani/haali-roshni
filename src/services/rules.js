@@ -177,8 +177,7 @@ export class RuleEngine {
 		this.test_timeout = null;
 		this.test_active = false;
 		if (automation_enabled) {
-			if (this.running) this.rerun_requested = true;
-			else await this.tick();
+			await this.tick();
 			return this.get_status();
 		}
 		return this.apply_fallback_to_all_devices();
