@@ -25,9 +25,16 @@ class OpenRgbConnection {
 	async connect() {
 		await new Promise((resolve,reject)=>{
 			const socket=net.createConnection({host:this.host,port:this.port}); this.socket=socket;
+			let settled=false;
 			const timer=setTimeout(()=>{socket.destroy();reject(new Error("OpenRGB connection timed out."));},2500);
-			socket.once("connect",()=>{clearTimeout(timer);resolve();});
-			socket.once("error",error=>{clearTimeout(timer);reject(error);});
+			socket.setNoDelay(true);
+			socket.setKeepAlive(true,30000);
+			socket.once("connect",()=>{settled=true;clearTimeout(timer);resolve();});
+			socket.on("error",error=>{
+				this.closed=true;
+				this.flush_waiters(error);
+				if(!settled){settled=true;clearTimeout(timer);reject(error);}
+			});
 			socket.on("data",chunk=>this.on_data(chunk));
 			socket.on("close",()=>{this.closed=true;this.flush_waiters(new Error("OpenRGB connection closed."));});
 		});
@@ -55,7 +62,7 @@ class OpenRgbConnection {
 		this.socket.write(make_packet(device_id??0,packet_id,payload)); return response;
 	}
 	send(device_id,packet_id,payload=Buffer.alloc(0)){if(!this.socket||this.closed)throw new Error("OpenRGB is not connected.");this.socket.write(make_packet(device_id,packet_id,payload));}
-	close(){if(this.socket&&!this.closed)this.socket.end();}
+	destroy(){this.closed=true;this.flush_waiters(new Error("OpenRGB connection was reset."));this.socket?.destroy();}
 }
 class Cursor {
 	constructor(buffer){this.buffer=buffer;this.offset=0;}
@@ -127,16 +134,29 @@ function color_to_buffer(color, intensity = 100) {
 	return buffer;
 }
 export class OpenRgb {
-	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;this.operation_queue=Promise.resolve();}
+	constructor({host="127.0.0.1",port=6742}={}){this.host=host;this.port=port;this.operation_queue=Promise.resolve();this.connection=null;this.protocol_version=null;}
 	async with_connection(callback){
 		const run = async () => {
-			const connection=new OpenRgbConnection(this.host,this.port);
+			let connection=this.connection;
 			try{
-				await connection.connect();const payload=Buffer.alloc(4);payload.writeUInt32LE(SDK_VERSION);let version=0;
-				try{const response=await connection.request(0,PACKET.protocol_version,payload,450);version=Math.min(SDK_VERSION,response.payload.readUInt32LE(0));}catch{}
-				connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\0"));
-				return await callback(connection,version);
-			}finally{connection.close();}
+				if(!connection||connection.closed){
+					connection=new OpenRgbConnection(this.host,this.port);
+					this.connection=connection;
+					await connection.connect();
+					const payload=Buffer.alloc(4);payload.writeUInt32LE(SDK_VERSION);
+					let version=0;
+					try{const response=await connection.request(0,PACKET.protocol_version,payload,450);if(response.payload.length>=4)version=Math.min(SDK_VERSION,response.payload.readUInt32LE(0));}catch{}
+					this.protocol_version=version;
+					connection.send(0,PACKET.set_client_name,Buffer.from("Haali Roshni\\0"));
+				}
+				return await callback(connection,this.protocol_version ?? 0);
+			}catch(error){
+				if(connection?.closed||error.code==="ECONNRESET"||error.code==="EPIPE"||/timed out|invalid packet|connection closed/i.test(error.message)){
+					connection?.destroy();
+					if(this.connection===connection){this.connection=null;this.protocol_version=null;}
+				}
+				throw error;
+			}
 		};
 		const operation=this.operation_queue.then(run,run);
 		this.operation_queue=operation.catch(()=>{});
