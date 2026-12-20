@@ -1,3 +1,9 @@
+function rgba_to_rgb(color) {
+	const value = String(color || "").replace(/^#/, "");
+	const alpha = value.length === 8 ? parseInt(value.slice(6, 8), 16) / 255 : 1;
+	return "#" + [0, 2, 4].map(index => Math.round(parseInt(value.slice(index, index + 2), 16) * alpha).toString(16).padStart(2, "0")).join("");
+}
+
 const METRICS = ["cpu.usage_percent", "memory.used_percent", "cpu.temperature_celsius", "gpu.temperature_celsius", "gpu.utilization_percent", "gpu.memory_used_percent"];
 const OPERATORS = [">", ">=", "<", "<=", "==", "between", "outside"];
 const TARGETS = ["device", "zone", "led"];
@@ -28,7 +34,7 @@ export class RuleEngine {
 				? { min: -20, max: 150 }
 				: { min: 0, max: 100 };
 			const in_metric_range = value => Number.isFinite(value) && value >= metric_limits.min && value <= metric_limits.max;
-			const color = /^#?[0-9a-f]{6}$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
+			const color = /^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(rule.color || "") ? rule.color.replace(/^#/, "") : null;
 			const target = TARGETS.includes(rule.target) ? rule.target : "device";
 			const device_id = rule.device_id === null || rule.device_id === undefined || rule.device_id === "" ? null : Number(rule.device_id);
 			const zone_id = rule.zone_id === null || rule.zone_id === undefined || rule.zone_id === "" ? null : Number(rule.zone_id);
@@ -62,7 +68,7 @@ export class RuleEngine {
 				id: String(rule.id || index + 1).slice(0, 48),
 				name: String(rule.name || `Rule ${index + 1}`).trim().slice(0, 64) || `Rule ${index + 1}`,
 				enabled: rule.enabled !== false,
-				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color}`,
+				metric, operator, threshold, threshold_max: Number.isFinite(threshold_max) ? threshold_max : null, color: `#${color.length === 6 ? color + "ff" : color}`,
 				priority, target, device_id, zone_id, led_id: led_ids[0] ?? led_id, led_ids, intensity_mode, intensity_min_value, intensity_max_value, intensity_range_custom, intensity_min, intensity_max, fixed_intensity
 			};
 		});
@@ -71,8 +77,9 @@ export class RuleEngine {
 	get_rules() { return this.rules.map(rule => ({ ...rule })); }
 
 	set_fallback_color(color) {
-		if (!/^#?[0-9a-f]{6}$/i.test(color || "")) throw new Error("Fallback colour must be a six-digit hex colour.");
-		this.fallback_color = `#${color.replace(/^#/, "")}`;
+		if (!/^#?[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color || "")) throw new Error("Fallback colour must be a six- or eight-digit hex colour.");
+		const value = color.replace(/^#/, "");
+		this.fallback_color = `#${value.length === 6 ? value + "ff" : value}`;
 		this.last_applied = null;
 	}
 
@@ -118,7 +125,7 @@ export class RuleEngine {
 			let fallback_changed = false;
 			for (const device of devices) {
 				if (this.fallback_devices.get(device.id) === this.fallback_color) continue;
-				await this.lighting_provider.apply(device.id, this.fallback_color, { target: "device" });
+				await this.lighting_provider.apply(device.id, rgba_to_rgb(this.fallback_color), { target: "device" });
 				this.fallback_devices.set(device.id, this.fallback_color);
 				fallback_changed = true;
 			}
@@ -130,7 +137,7 @@ export class RuleEngine {
 				if (this.active_application) {
 					const previous = this.active_application;
 					if (!current_ids.has(previous.device_id)) throw new Error("The previously controlled OpenRGB device is unavailable.");
-					await this.lighting_provider.apply(previous.device_id, this.fallback_color, previous);
+					await this.lighting_provider.apply(previous.device_id, rgba_to_rgb(this.fallback_color), previous);
 					this.active_application = null;
 				}
 				this.last_applied = null;
@@ -146,11 +153,11 @@ export class RuleEngine {
 			if (this.active_application) {
 				const previous = this.active_application;
 				if (previous.device_id !== device.id || previous.target !== winner.target || previous.zone_id !== winner.zone_id || previous.led_id !== winner.led_id || JSON.stringify(previous.led_ids || []) !== JSON.stringify(winner.led_ids || [])) {
-					await this.lighting_provider.apply(previous.device_id, this.fallback_color, previous);
+					await this.lighting_provider.apply(previous.device_id, rgba_to_rgb(this.fallback_color), previous);
 					this.active_application = null;
 				}
 			}
-			await this.lighting_provider.apply(device.id, winner.color, winner, intensity);
+			await this.lighting_provider.apply(device.id, rgba_to_rgb(winner.color), winner, intensity);
 			this.active_application = { device_id: device.id, target: winner.target, zone_id: winner.zone_id, led_id: winner.led_id, led_ids: winner.led_ids || [] };
 			this.last_applied = signature;
 		} catch (error) {
