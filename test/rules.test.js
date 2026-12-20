@@ -356,3 +356,38 @@ test("reapplies device fallback when global intensity changes", async () => {
 	await engine.tick();
 	assert.deepEqual(applied.map(args => args[3]), [100, 35]);
 });
+
+test("refreshes fallback immediately when automation is disabled", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({ devices: [{ id: 8, name: "Board" }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	engine.set_fallback_color("#224466");
+	engine.set_automation_intensity(40);
+	const status = await engine.refresh_lighting({ automation_enabled: false });
+	assert.equal(applied.length, 1);
+	assert.equal(applied[0][1], "#224466");
+	assert.equal(applied[0][3], 40);
+	assert.equal(status.last_cycle.status, "fallback-applied");
+	assert.equal(status.last_cycle.devices[0].fallback, "sent");
+});
+
+test("queues a new automation cycle when settings change during a running cycle", async () => {
+	let release_metrics;
+	let calls = 0;
+	const metrics_wait = new Promise(resolve => { release_metrics = resolve; });
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => { calls++; if (calls === 1) await metrics_wait; return metrics; },
+		lighting_provider: async () => ({ devices: [{ id: 9, name: "Board" }] })
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	const first = engine.tick();
+	engine.set_automation_intensity(30);
+	release_metrics();
+	await first;
+	await new Promise(resolve => setImmediate(resolve));
+	assert.ok(applied.some(args => args[3] === 30));
+});
