@@ -24,7 +24,8 @@
 	<div class="color-picker-fields"><label>Hex RGBA<input id="color-hex" spellcheck="false" maxlength="9" value="#a78bfaFF"></label><label>Hue °<input id="color-h" type="number" min="0" max="360"></label><label>Saturation %<input id="color-s" type="number" min="0" max="100"></label><label>Lightness %<input id="color-l" type="number" min="0" max="100"></label><label>Alpha %<input id="color-a" type="number" min="0" max="100"></label></div>
 	<footer><button type="button" class="secondary" id="color-copy">Copy</button><button type="button" class="secondary" id="color-paste">Paste</button><span id="color-picker-status" class="muted" role="status"></span><button type="button" id="color-apply">Apply colour</button></footer>
 	</section></div>
-			<div id="dashboard">
+			<div class="dashboard-toolbar"><span>Dashboard layout</span><div class="layout-options" role="group" aria-label="Dashboard columns"><button type="button" data-dashboard-columns="1">1 column</button><button type="button" data-dashboard-columns="2">2 columns</button><button type="button" data-dashboard-columns="3">3 columns</button></div></div>
+			<div id="dashboard" class="dashboard-grid" data-columns="1">
 <details class="global-section" data-persist-key="section-system" open><summary><span><strong>System status</strong><small>Live CPU, memory, GPU and host information</small></span><span class="section-chevron">⌄</span></summary><div class="global-section-content">				<section class="section-heading"><div><p class="eyebrow">LIVE TELEMETRY</p><h2>System status</h2></div><span class="updated" id="last-updated">Waiting for data</span></section>
 				<section class="cards">
 					<article class="panel metric"><div class="metric-label">CPU LOAD</div><div class="metric-value" id="cpu-usage">—</div><div class="metric-note" id="cpu-detail">Waiting for data</div><div class="meter"><span id="cpu-meter"></span></div></article>
