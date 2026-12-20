@@ -46,7 +46,13 @@ by_id("color-hue").addEventListener("input",event=>{picker_hsl.h=Number(event.ta
 by_id("color-alpha").addEventListener("input",event=>{picker_hsl.a=Number(event.target.value);update_color_studio();});
 for(const [id,key] of [["color-h","h"],["color-s","s"],["color-l","l"],["color-a","a"]])by_id(id).addEventListener("change",event=>{picker_hsl[key]=Math.max(0,Math.min(key==="h"?360:100,Number(event.target.value)||0));update_color_studio();});
 by_id("color-hex").addEventListener("change",event=>{const value=event.target.value.trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)){by_id("color-picker-status").textContent="Enter #RRGGBB or #RRGGBBAA.";update_color_studio();return;}picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();});
-by_id("color-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(hsl_to_hex(picker_hsl));by_id("color-picker-status").textContent="Copied.";}catch{by_id("color-picker-status").textContent="Clipboard access unavailable.";}});
+by_id("color-copy").addEventListener("click",async()=>{try {
+		const value=hsl_to_hex(picker_hsl),area=document.createElement("textarea");
+		area.value=value;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();
+		const copied=document.execCommand("copy");area.remove();
+		if(!copied)throw new Error();
+		by_id("color-picker-status").textContent="Copied "+value+".";
+	}catch{by_id("color-picker-status").textContent="Copy unavailable; select the hex field to copy manually.";}});
 by_id("color-paste").addEventListener("click",async()=>{try{const value=(await navigator.clipboard.readText()).trim().replace(/^#/,"");if(!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))throw new Error();picker_hsl=hex_to_hsl("#"+value+(value.length===6?"ff":""));update_color_studio();by_id("color-picker-status").textContent="Pasted.";}catch{by_id("color-picker-status").textContent="No valid hex colour could be read.";}});
 by_id("color-apply").addEventListener("click",async()=>{
 	if(!active_color_trigger)return;
@@ -366,7 +372,7 @@ function render_rules() {
 			<div class="rule-card-top">
 				<label class="toggle rule-enabled"><input type="checkbox" data-rule-field="enabled" data-index="${index}" ${rule.enabled ? "checked" : ""}><span class="sr-only">Enabled</span></label>
 				<input class="rule-name-input" aria-label="Rule name" data-rule-field="name" data-index="${index}" value="${escape_html(rule.name || `Rule ${index + 1}`)}" maxlength="64">
-				<input class="rule-color-chip" aria-label="Rule colour" type="color" data-rule-field="color" data-index="${index}" value="${rule.color}">
+				<button type="button" class="rule-color-chip color-picker-trigger" aria-label="Rule colour" data-color-picker data-rule-field="color" data-index="${index}" data-color="${rule.color}" style="--swatch:${rule.color}"></button>
 				<span class="rule-priority">#${index + 1}</span>
 				<button class="icon-button rule-move" data-move="-1" data-index="${index}" ${index === 0 ? "disabled" : ""} title="Increase priority" aria-label="Move rule up">↑</button>
 				<button class="icon-button rule-move" data-move="1" data-index="${index}" ${index === state.rules.length - 1 ? "disabled" : ""} title="Decrease priority" aria-label="Move rule down">↓</button>
