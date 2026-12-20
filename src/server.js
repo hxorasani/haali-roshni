@@ -187,7 +187,7 @@ const server = http.createServer(async (request, response) => {
 				const temporary_file = `${settings_file}.tmp-${process.pid}`;
 				await writeFile(temporary_file, JSON.stringify({ intensity, fallback_color }, null, 2), { mode: 0o600 });
 				await rename(temporary_file, settings_file);
-				send_json(response, 200, { saved: true, intensity, lighting_status });
+				send_json(response, 200, { saved: true, intensity, automation_enabled, lighting_status });
 				return;
 			}
 			if (request.method === "GET" && pathname === "/api/metrics") {
