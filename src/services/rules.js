@@ -226,6 +226,12 @@ export class RuleEngine {
 
 	async test_rule(rule_id, metric_value) {
 		if (this.running) throw new Error("Wait for the current automation cycle to finish, then try again.");
+		if (this.test_active && this.active_application) {
+			await this.apply_fallback(this.active_application.device_id, this.active_application);
+			this.active_application = null;
+			this.test_active = false;
+			if (this.timer) await this.tick();
+		}
 		const rule = this.rules.find(item => item.id === String(rule_id));
 		if (!rule) throw new Error("The selected rule no longer exists.");
 		const limits = METRIC_LIMITS[rule.metric];
@@ -261,7 +267,7 @@ export class RuleEngine {
 			}
 		}
 		const actual_rules = this.rules;
-		this.rules = [rule];
+		this.rules = [{ ...rule, enabled: true }];
 		const selected_match = this.resolve(simulated);
 		this.rules = actual_rules;
 		const winner = this.resolve(simulated);
