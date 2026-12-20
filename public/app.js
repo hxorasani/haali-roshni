@@ -852,7 +852,7 @@ by_id("save-rules").addEventListener("click", () => save_rules());
 by_id("automation-enabled").addEventListener("change", async event => {
 	update_rules_preview();
 	try { await api("/api/automation/enabled", { method: "POST", body: JSON.stringify({ enabled: event.target.checked }) }); by_id("rules-message").textContent = event.target.checked ? "Automation enabled." : "Automation paused."; }
-	catch (error) { event.target.checked = !event.target.checked; by_id("rules-message").textContent = error.message; }
+	catch (error) { event.target.checked = !event.target.checked; update_rules_preview(); by_id("rules-message").textContent = error.message; }
 });
 function update_create_metric_limits() {
 	const metric = by_id("rule-metric").value;
