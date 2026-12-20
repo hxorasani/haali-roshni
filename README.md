@@ -6,7 +6,7 @@ A self-hosted hardware monitoring, RGB lighting control, and automation dashboar
 
 - Live CPU usage, load averages, memory use, temperatures from Linux hwmon, and NVIDIA GPU telemetry from `nvidia-smi`.
 - OpenRGB SDK discovery and basic per-device colour control.
-- Persistent global RGB intensity control that scales whole-device, zone, per-LED, and automation colours.
+- Independent brightness controls for manual lighting, fallback lighting, and automation rules.
 - Automation rules for CPU and memory usage, CPU/GPU temperatures, GPU utilization, and GPU memory usage, including range conditions and quick-start presets.
 - Browser dashboard for use from another device on the LAN.
 - systemd installation that starts at boot, runs without a graphical login, and automatically restarts after failures.
@@ -68,7 +68,7 @@ OpenRGB is optional. If it is stopped or unavailable, telemetry and the rest of 
 
 ## Automation
 
-Rules can match CPU usage, memory usage, detected CPU temperature sensors, first NVIDIA GPU temperature/utilization/memory use, and can use above/below/equal/between/outside conditions. Rules can target a whole device, zone, or individual LED. Higher priority wins. Quick-start presets are available. Automation is disabled by default and only runs after explicitly enabling it in the dashboard. The global intensity setting is persisted on the server and scales all RGB colours sent by Haali Roshni, including automation output.
+Rules can match CPU usage, memory usage, detected CPU temperature sensors, first NVIDIA GPU temperature/utilization/memory use, and can use above/below/equal/between/outside conditions. Rules can target a whole device, zone, or individual LED. Higher priority wins. Quick-start presets are available. Automation is disabled by default and only runs after explicitly enabling it in the dashboard. The automation intensity setting is persisted on the server and scales automation rule output only, in combination with each rule's own brightness. The fallback colour's alpha byte is treated as its own brightness level; it is not sent as transparency because OpenRGB LEDs do not support alpha. Manual device, zone, and LED colours are not affected by either automation or fallback intensity.
 
 ## Security
 
