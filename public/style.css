@@ -121,6 +121,7 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .rule-edit-grid input, .rule-edit-grid select { width: 100%; }
 .rule-summary { margin: 10px 0 0; }
 
+.rule-output-hint { grid-column: 1 / -1; margin: -4px 0 2px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .rule-test-panel { margin-top: 13px; padding: 13px; border: 1px solid #59468a80; border-radius: 9px; background: #211c2d; }
 .rule-test-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 11px; }
 .rule-test-heading strong { color: #e4d9ff; font-size: 11px; }
