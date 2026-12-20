@@ -36,6 +36,7 @@ export class RuleEngine {
 		this.fallback_devices = new Map();
 		this.last_cycle = { status: "not-run", at: null, stage: "startup", devices: [], error: null };
 		this.rerun_requested = false;
+		this.cycle_waiters = [];
 	}
 
 	set_rules(rules) {
@@ -220,7 +221,11 @@ export class RuleEngine {
 	}
 
 	async tick() {
-		if (this.running || this.test_active) return;
+		if (this.test_active) return this.get_status();
+		if (this.running) {
+			this.rerun_requested = true;
+			return new Promise(resolve => this.cycle_waiters.push(resolve));
+		}
 		this.running = true;
 		this.last_cycle = { status: "running", at: new Date().toISOString(), stage: "metrics", devices: [], error: null };
 		try {
@@ -300,7 +305,12 @@ export class RuleEngine {
 			this.running = false;
 			if (this.rerun_requested && !this.test_active) {
 				this.rerun_requested = false;
-				setImmediate(() => this.tick());
+				setImmediate(async () => {
+					await this.tick();
+					for (const resolve of this.cycle_waiters.splice(0)) resolve(this.get_status());
+				});
+			} else {
+				for (const resolve of this.cycle_waiters.splice(0)) resolve(this.get_status());
 			}
 		}
 	}
