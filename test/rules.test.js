@@ -43,22 +43,24 @@ test("preserves a named rule and its zone target", () => {
 	);
 });
 
-test("applies the winning rule to its selected target", async () => {
-	let applied = null;
+test("applies a winning zone rule without first flashing the device fallback", async () => {
+	const applied = [];
 	const engine = new RuleEngine({
 		metrics_provider: async () => metrics,
 		lighting_provider: async () => ({ devices: [{ id: 7 }] })
 	});
-	engine.lighting_provider.apply = async (...args) => { applied = args; };
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); };
+	engine.set_fallback_color("#123456");
 	engine.set_rules([{
 		id: "zone-rule", metric: "gpu.temperature_celsius", operator: ">=",
 		threshold: 70, color: "#ffaa00", target: "zone", zone_id: 1
 	}]);
 	await engine.tick();
-	assert.equal(applied[0], 7);
-	assert.equal(applied[1], "#ffaa00");
-	assert.equal(applied[2].target, "zone");
-	assert.equal(applied[2].zone_id, 1);
+	assert.equal(applied.length, 1);
+	assert.equal(applied[0][0], 7);
+	assert.equal(applied[0][1], "#ffaa00");
+	assert.equal(applied[0][2].target, "zone");
+	assert.equal(applied[0][2].zone_id, 1);
 });
 
 test("rejects zone and LED rules without a target index", () => {
