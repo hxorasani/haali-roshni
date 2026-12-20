@@ -923,31 +923,39 @@ let intensity_save_running = false;
 let pending_intensity = null;
 async function save_intensity(value) {
 	pending_intensity = value;
-	if (intensity_save_running) return;	intensity_save_running = true;
+	if (intensity_save_running) return;
+	intensity_save_running = true;
 	try {
 		while (pending_intensity !== null) {
 			const next_value = pending_intensity;
 			pending_intensity = null;
 			try {
-				const result = await api("/api/settings/intensity", { method: "PUT", body: JSON.stringify({ intensity: next_value }) });
+				const result = await api("/api/settings/intensity", {
+					method: "PUT",
+					body: JSON.stringify({ intensity: next_value })
+				});
 				state.intensity = result.intensity;
-				by_id("intensity-status").textContent = `Applied · ${result.intensity}%`;
+				const cycle = result.lighting_status?.last_cycle;
+				by_id("intensity-status").textContent = !result.automation_enabled
+					? "Saved · automation is disabled"
+					: cycle?.winner
+						? `Applied · ${result.intensity}%`
+						: "Saved · no rule currently matches; fallback is unchanged";
 			} catch (error) {
 				by_id("intensity-status").textContent = `Could not apply: ${error.message}`;
 			}
 		}
 	} finally {
 		intensity_save_running = false;
-		if (pending_intensity !== null) save_intensity(pending_intensity);
 	}
 }
 by_id("global-intensity").addEventListener("input", () => {
 	update_intensity_label();
-	if (intensity_timer) return;
+	if (intensity_timer) clearTimeout(intensity_timer);
 	intensity_timer = setTimeout(() => {
 		intensity_timer = null;
 		save_intensity(Number(by_id("global-intensity").value));
-	}, 120);
+	}, 180);
 });
 by_id("global-intensity").addEventListener("change", () => {
 	if (intensity_timer) clearTimeout(intensity_timer);
