@@ -79,6 +79,24 @@ test("supports range conditions and GPU memory percentage", () => {
 	assert.equal(engine.resolve({ ...metrics, gpus: [{ ...metrics.gpus[0], memory_used_mib: 90, memory_total_mib: 100 }] }).id, "cpu-range");
 });
 
+test("defaults dynamic brightness mapping to the condition range", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	engine.set_rules([{
+		metric: "gpu.temperature_celsius", operator: "between", threshold: 40,
+		threshold_max: 100, color: "#ffffff", intensity_mode: "dynamic"
+	}]);
+	const rule = engine.get_rules()[0];
+	assert.equal(rule.intensity_min_value, 40);
+	assert.equal(rule.intensity_max_value, 100);
+});
+
+test("rejects metric values outside their natural bounds", () => {
+	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
+	assert.throws(() => engine.set_rules([{ metric: "cpu.usage_percent", operator: ">=", threshold: -1, color: "#ffffff" }]));
+	assert.throws(() => engine.set_rules([{ metric: "gpu.utilization_percent", operator: ">=", threshold: 101, color: "#ffffff" }]));
+	assert.throws(() => engine.set_rules([{ metric: "gpu.temperature_celsius", operator: ">=", threshold: 151, color: "#ffffff" }]));
+});
+
 test("rejects invalid range bounds", () => {
 	const engine = new RuleEngine({ metrics_provider: async () => metrics, lighting_provider: async () => ({ devices: [] }) });
 	assert.throws(() => engine.set_rules([{
