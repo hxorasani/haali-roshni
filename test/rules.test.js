@@ -171,7 +171,7 @@ test("applies a rule to every selected LED in its zone", async () => {
 });
 
 
-test("fallback alpha is scaled by global automation intensity", async () => {
+test("fallback alpha controls fallback brightness independently of automation intensity", async () => {
 	let applied = null;
 	const engine = new RuleEngine({
 		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 10 } }),
@@ -182,10 +182,10 @@ test("fallback alpha is scaled by global automation intensity", async () => {
 	engine.set_automation_intensity(20);
 	await engine.tick();
 	assert.equal(applied[1], "#123456");
-	assert.equal(applied[3], 5);
+	assert.equal(applied[3], 25);
 });
 
-test("global automation intensity scales fallback and rule output", async () => {
+test("global automation intensity scales rule output but not fallback brightness", async () => {
 	const applied = [];
 	const engine = new RuleEngine({
 		metrics_provider: async () => metrics,
@@ -199,7 +199,7 @@ test("global automation intensity scales fallback and rule output", async () => 
 		color: "#ffffff", fixed_intensity: 80
 	}]);
 	await engine.tick();
-	assert.equal(applied[0][3], 25);
+	assert.equal(applied[0][3], 50);
 	assert.equal(applied[1][3], 40);
 });
 
@@ -343,7 +343,7 @@ test("defaults legacy rules to metric-controlled brightness", () => {
 	assert.equal(engine.get_rules()[0].gradient_output_mode, "brightness");
 });
 
-test("reapplies device fallback when global intensity changes", async () => {
+test("does not reapply fallback when only automation intensity changes", async () => {
 	const applied = [];
 	const engine = new RuleEngine({
 		metrics_provider: async () => ({ ...metrics, cpu: { usage_percent: 10 } }),
@@ -354,7 +354,7 @@ test("reapplies device fallback when global intensity changes", async () => {
 	await engine.tick();
 	engine.set_automation_intensity(35);
 	await engine.tick();
-	assert.deepEqual(applied.map(args => args[3]), [100, 35]);
+	assert.deepEqual(applied.map(args => args[3]), [100]);
 });
 
 test("refreshes fallback immediately when automation is disabled", async () => {
@@ -369,7 +369,7 @@ test("refreshes fallback immediately when automation is disabled", async () => {
 	const status = await engine.refresh_lighting({ automation_enabled: false });
 	assert.equal(applied.length, 1);
 	assert.equal(applied[0][1], "#224466");
-	assert.equal(applied[0][3], 40);
+	assert.equal(applied[0][3], 100);
 	assert.equal(status.last_cycle.status, "fallback-applied");
 	assert.equal(status.last_cycle.devices[0].fallback, "sent");
 });
