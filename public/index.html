@@ -49,13 +49,14 @@
 						<label>Rule name<input id="rule-name" placeholder="e.g. CPU temperature warning" maxlength="64"></label>
 						<label>Metric<select id="rule-metric"><option value="cpu.usage_percent">CPU usage (%)</option><option value="memory.used_percent">Memory usage (%)</option><option value="cpu.temperature_celsius">CPU temperature (°C)</option><option value="gpu.temperature_celsius">GPU temperature (°C)</option><option value="gpu.utilization_percent">GPU usage (%)</option><option value="gpu.memory_used_percent">GPU memory (%)</option></select></label>
 						<label>Condition<select id="rule-operator"><option value=">=">At least</option><option value=">">Above</option><option value="<=">At most</option><option value="<">Below</option><option value="==">Exactly</option><option value="between">Between</option><option value="outside">Outside range</option></select></label>
-						<label>Threshold<input id="rule-threshold" type="number" value="80" step="any"></label><label id="rule-range-field" class="hidden">And<input id="rule-threshold-max" type="number" value="90" step="any"></label>
+						<label>Threshold<input id="rule-threshold" type="number" value="80" min="0" max="100" step="1"></label><label id="rule-range-field" class="hidden">And<input id="rule-threshold-max" type="number" value="90" min="0" max="100" step="1"></label>
 						<label>Colour<input id="rule-color" type="color" value="#ff5733"></label>
 						<label>Intensity mode<select id="rule-intensity-mode"><option value="fixed">Fixed brightness</option><option value="dynamic">Dynamic brightness</option></select></label>
 						<label id="rule-fixed-field">Fixed brightness (%)<input id="rule-fixed-intensity" type="number" min="0" max="100" value="100"></label>
 						<div id="rule-dynamic-fields" class="rule-dynamic-fields hidden">
-							<label>Metric minimum<input id="rule-intensity-min-value" type="number" value="20" step="any"></label>
-							<label>Metric maximum<input id="rule-intensity-max-value" type="number" value="90" step="any"></label>
+							<p class="muted">Brightness maps across the same metric range as your condition by default. You can adjust the mapping after creating the rule.</p>
+							<label>Metric at minimum brightness<input id="rule-intensity-min-value" type="number" value="20" min="0" max="100" step="1"></label>
+							<label>Metric at maximum brightness<input id="rule-intensity-max-value" type="number" value="90" min="0" max="100" step="1"></label>
 							<label>Brightness at minimum (%)<input id="rule-intensity-min" type="number" min="0" max="100" value="10"></label>
 							<label>Brightness at maximum (%)<input id="rule-intensity-max" type="number" min="0" max="100" value="100"></label>
 						</div>
