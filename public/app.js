@@ -164,18 +164,69 @@ async function refresh_devices() {
 		const selected_device = device_select.value;
 		device_select.innerHTML = '<option value="">First available</option>' + state.devices.map(device => `<option value="${device.id}">${escape_html(device.display_name || device.name)}</option>`).join("");
 		device_select.value = selected_device;
+		refresh_create_target_fields();
 		if (state.rules.length) render_rules();
 	} catch (error) {
 		container.innerHTML = `<article class="panel integration"><div><h3>OpenRGB unavailable</h3><p>${escape_html(error.message)}</p></div><span class="tag pending">Offline</span></article>`;
 	}
 }
+
+function rule_device(device_id) {
+	return state.devices.find(device => String(device.id) === String(device_id)) || state.devices[0] || null;
+}
+function zone_led_indices(device, zone_id) {
+	const zone = device?.zones?.[zone_id];
+	if (!zone) return [];
+	const segments = (zone.segments || []).filter(segment => Number.isInteger(segment.start) && Number.isInteger(segment.count) && segment.count > 0);
+	if (segments.length) return segments.flatMap(segment => Array.from({ length: segment.count }, (_, index) => segment.start + index)).filter(index => index >= 0 && index < device.leds.length);
+	const offset = device.zones.slice(0, zone_id).reduce((total, item) => total + item.leds_count, 0);
+	return Array.from({ length: zone.leds_count }, (_, index) => offset + index).filter(index => index < device.leds.length);
+}
+function zone_for_led(device, led_id) {
+	return device?.zones?.findIndex((zone, zone_id) => zone_led_indices(device, zone_id).includes(Number(led_id))) ?? -1;
+}
+function zone_select_options(device, selected = 0, field = "") {
+	return (device?.zones || []).map((zone, zone_id) => `<option value="${zone_id}" ${Number(selected) === zone_id ? "selected" : ""} ${zone.leds_count ? "" : "disabled"}>${escape_html(zone.name)} · ${zone.leds_count} LEDs</option>`).join("");
+}
+function led_select_options(device, zone_id, selected = 0) {
+	return zone_led_indices(device, Number(zone_id)).map(led_id => `<option value="${led_id}" ${Number(selected) === led_id ? "selected" : ""}>LED ${led_id + 1} · ${escape_html(device.leds[led_id]?.name || "Unnamed LED")}</option>`).join("");
+}
+function refresh_create_target_fields() {
+	const target = by_id("rule-target").value;
+	const device = rule_device(by_id("rule-device").value);
+	const zone_select = by_id("rule-zone");
+	const previous_zone = Number(zone_select.value || 0);
+	zone_select.innerHTML = zone_select_options(device, previous_zone);
+	if (!zone_select.options.length) zone_select.innerHTML = '<option value="">No zones available</option>';
+	const zone_id = Number(zone_select.value || 0);
+	by_id("rule-led").innerHTML = led_select_options(device, zone_id);
+	by_id("rule-zone-field").classList.toggle("hidden", target === "device");
+	by_id("rule-led-field").classList.toggle("hidden", target !== "led");
+	by_id("rule-zone-field").querySelector("label");
+	by_id("rule-zone-field").classList.toggle("target-zone-visible", target !== "device");
+}
+function saved_target_fields(rule, index) {
+	const device = rule_device(rule.device_id);
+	let zone_id = Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : -1;
+	if (rule.target === "led" && zone_id < 0) zone_id = zone_for_led(device, rule.led_id);
+	if (zone_id < 0) zone_id = 0;
+	const zone_options = zone_select_options(device, zone_id);
+	const led_options = led_select_options(device, zone_id, rule.led_id);
+	return `
+		<label class="rule-target-zone ${rule.target === "device" ? "hidden" : ""}">Zone<select data-rule-field="zone_id" data-index="${index}">${zone_options || '<option value="">No zones available</option>'}</select></label>
+		<label class="rule-target-led ${rule.target === "led" ? "" : "hidden"}">LED in zone<select data-rule-field="led_id" data-index="${index}">${led_options || '<option value="">No LEDs in this zone</option>'}</select></label>`;
+}
+
 function metric_label(metric) {
 	return ({ "cpu.usage_percent": "CPU usage", "memory.used_percent": "Memory usage", "cpu.temperature_celsius": "CPU temperature", "gpu.temperature_celsius": "GPU temperature", "gpu.utilization_percent": "GPU usage", "gpu.memory_used_percent": "GPU memory usage" })[metric] || metric;
 }
 function rule_summary(rule) {
 	const operators = { ">": "above", ">=": "at least", "<": "below", "<=": "at most", "==": "exactly" };
 	const condition = rule.operator === "between" ? `between ${rule.threshold} and ${rule.threshold_max}` : rule.operator === "outside" ? `outside ${rule.threshold}–${rule.threshold_max}` : `${operators[rule.operator] || rule.operator} ${rule.threshold}`;
-	const target = rule.target === "zone" ? `zone ${Number(rule.zone_id) + 1}` : rule.target === "led" ? `LED ${Number(rule.led_id) + 1}` : "whole device";
+	const device = rule_device(rule.device_id);
+	const zone_id = Number.isInteger(Number(rule.zone_id)) ? Number(rule.zone_id) : zone_for_led(device, rule.led_id);
+	const zone_name = device?.zones?.[zone_id]?.name || `zone ${zone_id + 1}`;
+	const target = rule.target === "zone" ? zone_name : rule.target === "led" ? `${zone_name} · LED ${Number(rule.led_id) + 1}` : "whole device";
 	return `${metric_label(rule.metric)} ${condition} → ${target}`;
 }
 let rules_save_queue = Promise.resolve();
@@ -224,8 +275,7 @@ function render_rules() {
 					<option value="device" ${(rule.target || "device") === "device" ? "selected" : ""}>Whole device</option><option value="zone" ${rule.target === "zone" ? "selected" : ""}>Specific zone</option><option value="led" ${rule.target === "led" ? "selected" : ""}>Individual LED</option>
 				</select></label>
 				<label>Device<select data-rule-field="device_id" data-index="${index}"><option value="">First available</option>${state.devices.map(device => `<option value="${device.id}" ${String(rule.device_id) === String(device.id) ? "selected" : ""}>${escape_html(device.display_name || device.name)}</option>`).join("")}</select></label>
-				<label class="rule-target-index ${rule.target === "zone" ? "" : "hidden"}">Zone number<input type="number" min="1" data-rule-field="zone_id" data-index="${index}" value="${Number(rule.zone_id || 0) + 1}"></label>
-				<label class="rule-target-index ${rule.target === "led" ? "" : "hidden"}">LED number<input type="number" min="1" data-rule-field="led_id" data-index="${index}" value="${Number(rule.led_id || 0) + 1}"></label>
+				${saved_target_fields(rule, index)}
 			</div>
 			<p class="muted rule-summary">${escape_html(rule_summary(rule))}</p>
 		</article>`).join("") : '<p class="muted">No rules yet. Add a rule below to automate your lighting.</p>';
@@ -233,13 +283,14 @@ function render_rules() {
 		const rule = state.rules[Number(input.dataset.index)];
 		const field = input.dataset.ruleField;
 		rule[field] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
-		if (field === "zone_id" || field === "led_id") rule[field] = Math.max(0, Number(input.value) - 1);
+		if (field === "zone_id" || field === "led_id") rule[field] = Number(input.value);
 		if (field === "device_id" && input.value === "") rule.device_id = null;
-		if (field === "target") {
-			if (rule.target === "zone" && !Number.isInteger(rule.zone_id)) rule.zone_id = 0;
-			if (rule.target === "led" && !Number.isInteger(rule.led_id)) rule.led_id = 0;
-			render_rules();
+		if (field === "target" && rule.target !== "device") {
+			const device = rule_device(rule.device_id);
+			if (!Number.isInteger(Number(rule.zone_id)) || Number(rule.zone_id) < 0) rule.zone_id = 0;
+			if (rule.target === "led" && zone_led_indices(device, rule.zone_id).length) rule.led_id = zone_led_indices(device, rule.zone_id)[0];
 		}
+		if (["target", "device_id", "zone_id"].includes(field)) render_rules();
 		else {
 			const card = input.closest(".rule-card");
 			card.querySelector(".rule-summary").textContent = rule_summary(rule);
@@ -270,6 +321,8 @@ by_id("login-form").addEventListener("submit", async event => {
 	try {
 		await api("/api/metrics"); localStorage.setItem("haali_roshni_token", state.token);
 		show_login(false); set_status(true); await Promise.all([refresh_metrics(), refresh_devices(), load_rules(), load_intensity()]);
+		refresh_create_target_fields();
+		refresh_create_target_fields();
 	} catch (error) { show_login(true, error.message); }
 });
 let intensity_timer = null;
@@ -330,8 +383,8 @@ by_id("add-rule").addEventListener("click", async () => {
 		enabled: true, metric: by_id("rule-metric").value, operator: by_id("rule-operator").value,
 		threshold: Number(by_id("rule-threshold").value), threshold_max: Number(by_id("rule-threshold-max").value), color: by_id("rule-color").value,
 		target, device_id: by_id("rule-device").value === "" ? null : Number(by_id("rule-device").value),
-		zone_id: Math.max(0, Number(by_id("rule-zone").value || 1) - 1),
-		led_id: Math.max(0, Number(by_id("rule-led").value || 1) - 1), priority: 100 - state.rules.length
+		zone_id: Math.max(0, Number(by_id("rule-zone").value || 0)),
+		led_id: Math.max(0, Number(by_id("rule-led").value || 0)), priority: 100 - state.rules.length
 	});
 	render_rules(); await save_rules();
 });
@@ -359,10 +412,9 @@ document.querySelectorAll(".rule-preset").forEach(button => button.addEventListe
 	render_rules();
 	await save_rules();
 }));
-by_id("rule-target").addEventListener("change", () => {
-	by_id("rule-zone-field").classList.toggle("hidden", by_id("rule-target").value !== "zone");
-	by_id("rule-led-field").classList.toggle("hidden", by_id("rule-target").value !== "led");
-});
+by_id("rule-target").addEventListener("change", refresh_create_target_fields);
+by_id("rule-device").addEventListener("change", refresh_create_target_fields);
+by_id("rule-zone").addEventListener("change", refresh_create_target_fields);
 async function initialize() {
 	try {
 		const auth = await api("/api/auth/status");
