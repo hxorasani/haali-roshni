@@ -675,7 +675,7 @@ function attach_dashboard_drag(section) {
 		handle.setAttribute("role", "button");
 		handle.setAttribute("tabindex", "0");
 		handle.setAttribute("aria-label", "Reorder section");
-		handle.addEventListener("click", event => event.preventDefault());
+		handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
 		handle.addEventListener("keydown", event => {
 			if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
 			event.preventDefault();
@@ -791,7 +791,11 @@ document.querySelectorAll("[data-intensity-preset]").forEach(button => button.ad
 	intensity_timer = null;
 	save_intensity(value);
 }));
-by_id("refresh-devices").addEventListener("click", refresh_devices);
+by_id("refresh-devices").addEventListener("click", event => {
+	event.stopPropagation();
+	refresh_devices();
+});
+by_id("automation-enabled").addEventListener("click", event => event.stopPropagation());
 by_id("add-rule").addEventListener("click", async () => {
 	const target = by_id("rule-target").value;
 	state.rules.push({
