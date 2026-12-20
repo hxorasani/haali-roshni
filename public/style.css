@@ -176,3 +176,13 @@ footer { display: flex; justify-content: space-between; margin-top: 48px; paddin
 .rule-dynamic-fields label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
 .rule-dynamic-fields input { width: 100%; }
 .targeting-help { grid-column: 1 / -1; margin: -4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+
+.rule-led-picker { grid-column: 1 / -1; display: grid; gap: 8px; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: #111720; }
+.rule-led-picker > strong { font-size: 11px; }
+.rule-led-picker > small { color: var(--muted); font-size: 10px; }
+.rule-led-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 6px; }
+.led-choice { display: flex !important; align-items: center; gap: 8px !important; padding: 7px; border: 1px solid var(--line); border-radius: 7px; background: #191f2a; cursor: pointer; }
+.led-choice input { width: auto !important; accent-color: var(--accent); }
+.led-choice span, .led-choice strong, .led-choice small { display: block; }
+.led-choice strong { color: #edf0f7; font-size: 10px; }
+.led-choice small { margin-top: 2px; color: var(--muted); font-size: 9px; }
