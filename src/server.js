@@ -89,6 +89,10 @@ automation_engine = new RuleEngine({
 	interval_ms: config.automation_interval_ms,
 	logger: console
 });
+openrgb.on_reconnect = () => {
+	automation_engine.invalidate_lighting_state();
+	setImmediate(() => automation_engine.tick());
+};
 automation_engine.lighting_provider.apply = (device_id, color, rule, intensity = null) => {
 	const output_intensity = intensity === null ? undefined : intensity;
 	return rule.target === "zone" ? openrgb.set_zone_color(device_id, rule.zone_id, color, output_intensity, rule.device_snapshot)
