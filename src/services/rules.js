@@ -364,11 +364,24 @@ export class RuleEngine {
 			this.running = false;
 		}
 	}
+	async restore_active_applications() {
+		const applications = new Map(this.active_applications);
+		if (this.active_application && !applications.has(this.active_application.device_id)) {
+			applications.set(this.active_application.device_id, this.active_application);
+		}
+		for (const application of applications.values()) {
+			await this.apply_fallback(application.device_id, application);
+		}
+		this.active_applications.clear();
+		this.active_application = null;
+		this.last_applied_by_device.clear();
+		this.last_applied = null;
+	}
+
 	async test_rule(rule_id, metric_value) {
 		if (this.running) throw new Error("Wait for the current automation cycle to finish, then try again.");
-		if (this.test_active && this.active_application) {
-			await this.apply_fallback(this.active_application.device_id, this.active_application);
-			this.active_application = null;
+		if (this.test_active) {
+			await this.restore_active_applications();
 			this.test_active = false;
 			if (this.timer) await this.tick();
 		}
@@ -428,16 +441,15 @@ export class RuleEngine {
 		const intensity = Math.round((raw_gradient ? gradient_alpha : rule_intensity) * this.automation_intensity / 100);
 		let device;
 		try {
-			if (this.active_application) {
-				await this.apply_fallback(this.active_application.device_id, this.active_application);
-				this.active_application = null;
-			}
+			await this.restore_active_applications();
 			const devices_result = await this.lighting_provider();
 			const devices = devices_result.devices || [];
 			device = devices.find(item => item.id === rule.device_id) || (rule.device_id === null ? devices[0] : null);
 			if (!device) throw new Error("The rule's selected OpenRGB device is unavailable.");
 			await this.lighting_provider.apply(device.id, output_color.slice(0, 7), { ...rule, device_snapshot: device }, intensity, device);
 			this.active_application = { device_id: device.id, target: rule.target, zone_id: rule.zone_id, led_id: rule.led_id, led_ids: rule.led_ids || [] };
+			this.active_applications.set(device.id, this.active_application);
+			this.last_applied_by_device.delete(device.id);
 			this.last_applied = null;
 			if (this.test_timeout) clearTimeout(this.test_timeout);
 			this.test_timeout = setTimeout(() => this.stop_test().catch(error => this.logger.warn("Could not end expired rule test: " + error.message)), 300000);
@@ -458,10 +470,7 @@ export class RuleEngine {
 			await this.tick();
 			return;
 		}
-		if (this.active_application) {
-			await this.apply_fallback(this.active_application.device_id, this.active_application);
-			this.active_application = null;
-		}
+		if (this.active_applications.size || this.active_application) await this.restore_active_applications();
 	}
 
 	start() {
@@ -475,12 +484,11 @@ export class RuleEngine {
 		if (this.timer) clearInterval(this.timer);
 		this.timer = null;
 		if (this.cycle_promise) await this.cycle_promise;
-		if (this.active_application) {
-			try {
-				await this.apply_fallback(this.active_application.device_id, this.active_application);
-				this.active_application = null;
-			} catch (error) { this.logger.warn(`Could not restore fallback lighting: ${error.message}`); }
+		if (this.active_applications.size || this.active_application) {
+			try { await this.restore_active_applications(); }
+			catch (error) { this.logger.warn(`Could not restore fallback lighting: ${error.message}`); }
 		}
+		this.last_applied_by_device.clear();
 		this.last_applied = null;
 	}
 }
