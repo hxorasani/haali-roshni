@@ -350,6 +350,7 @@ export class RuleEngine {
 				Object.assign(device_status, { fallback: "inactive", winner: winner_status });
 			}
 
+			this.active_application = [...this.active_applications.values()].at(-1) || null;
 			this.last_cycle.status = "success";
 			this.last_cycle.stage = this.last_cycle.winners.length ? "complete" : "no-matching-rule";
 			this.last_cycle.winner = this.last_cycle.winners[0] || null;
@@ -366,7 +367,7 @@ export class RuleEngine {
 	}
 	async restore_active_applications() {
 		const applications = new Map(this.active_applications);
-		if (this.active_application && !applications.has(this.active_application.device_id)) {
+		if (!applications.size && this.active_application) {
 			applications.set(this.active_application.device_id, this.active_application);
 		}
 		for (const application of applications.values()) {
