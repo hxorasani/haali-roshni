@@ -427,3 +427,75 @@ test("waits for an in-flight cycle before completing a lighting refresh", async 
 	assert.equal(applied.at(-1)[1], "#224466");
 	assert.equal(engine.get_status().last_cycle.status, "success");
 });
+
+
+test("evaluates matching rules independently for multiple rooms", async () => {
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => metrics,
+		lighting_provider: async () => ({
+			devices: [{ id: 10, name: "Living room" }, { id: 20, name: "Bedroom" }]
+		})
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	engine.set_rules([
+		{
+			id: "living-cpu", metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+			color: "#ff0000", device_id: 10, priority: 1
+		},
+		{
+			id: "bedroom-gpu", metric: "gpu.temperature_celsius", operator: ">=", threshold: 70,
+			color: "#0000ff", device_id: 20, priority: 2
+		}
+	]);
+
+	await engine.tick();
+
+	assert.deepEqual(applied.map(([device_id, color, rule]) => ({
+		device_id, color, rule_id: rule.id
+	})), [
+		{ device_id: 10, color: "#ff0000", rule_id: "living-cpu" },
+		{ device_id: 20, color: "#0000ff", rule_id: "bedroom-gpu" }
+	]);
+	assert.deepEqual(engine.get_status().last_cycle.winners.map(winner => winner.device_id), [10, 20]);
+});
+
+test("restores fallback independently when one room stops matching", async () => {
+	let cpu_usage = 95;
+	let gpu_temperature = 71;
+	const applied = [];
+	const engine = new RuleEngine({
+		metrics_provider: async () => ({
+			...metrics,
+			cpu: { usage_percent: cpu_usage },
+			gpus: [{ ...metrics.gpus[0], temperature_celsius: gpu_temperature }]
+		}),
+		lighting_provider: async () => ({
+			devices: [{ id: 10, name: "Living room" }, { id: 20, name: "Bedroom" }]
+		})
+	});
+	engine.lighting_provider.apply = async (...args) => { applied.push(args); return { applied: true }; };
+	engine.set_fallback_color("#123456");
+	engine.set_rules([
+		{
+			id: "living-cpu", metric: "cpu.usage_percent", operator: ">=", threshold: 80,
+			color: "#ff0000", device_id: 10
+		},
+		{
+			id: "bedroom-gpu", metric: "gpu.temperature_celsius", operator: ">=", threshold: 70,
+			color: "#0000ff", device_id: 20
+		}
+	]);
+
+	await engine.tick();
+	cpu_usage = 20;
+	await engine.tick();
+
+	assert.deepEqual(applied.map(([device_id, color, rule]) => [device_id, color, rule.target]), [
+		[10, "#ff0000", "device"],
+		[20, "#0000ff", "device"],
+		[10, "#123456", "device"]
+	]);
+	assert.equal(engine.active_applications.has(10), false);
+	assert.equal(engine.active_applications.has(20), true);
+});
